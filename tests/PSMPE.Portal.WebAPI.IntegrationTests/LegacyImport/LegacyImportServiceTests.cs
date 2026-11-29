@@ -248,4 +248,53 @@ public class LegacyImportServiceTests : IClassFixture<CustomWebApplicationFactor
         Assert.True(await checkDb.Members.AnyAsync(m => m.MembershipNo == withPayment));
         Assert.True(await checkDb.Members.AnyAsync(m => m.MembershipNo == otherBatch));
     }
+
+    [Fact]
+    public async Task DryRun_MissingPhoto_ReportsFailed()
+    {
+        var outcome = Assert.Single(await ImportAsync(Opts(dryRun: true, photos: _photoDir), null,
+            Row(NewNo(), $"{Guid.NewGuid()}@example.com", photo: "nope.jpg; other.jpg")));
+
+        Assert.Equal(LegacyImportResult.Failed, outcome.Result);
+        Assert.Equal("Photo file not found: nope.jpg", outcome.Detail);
+    }
+
+    [Fact]
+    public async Task Rollback_KeepsMemberWithPrcHistory_AndDeletesPhotoOfRemovedMember()
+    {
+        var batch = $"rb-{Guid.NewGuid():N}";
+        await File.WriteAllBytesAsync(Path.Combine(_photoDir, "rb.jpg"), [0xFF, 0xD8, 0xFF, 0xE0, 1]);
+        var withHistory = NewNo();
+        var plain = NewNo();
+        await ImportAsync(new LegacyImportOptions(batch, false, _photoDir, null), null,
+            Row(withHistory, $"{Guid.NewGuid()}@example.com"), Row(plain, $"{Guid.NewGuid()}@example.com", photo: "rb.jpg"));
+
+        Guid plainUserId;
+        string photoKey;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var m = await db.Members.SingleAsync(x => x.MembershipNo == withHistory);
+            db.PrcVerificationHistories.Add(new PrcVerificationHistory
+            {
+                MemberId = m.Id, Decision = PrcVerificationDecision.Approved, DecidedByUserId = Guid.NewGuid(),
+            });
+            await db.SaveChangesAsync();
+            var p = await db.Members.SingleAsync(x => x.MembershipNo == plain);
+            plainUserId = p.UserId;
+            photoKey = (await db.MemberUploads.SingleAsync(u => u.UserId == plainUserId)).StorageKey;
+        }
+
+        LegacyRollbackSummary summary;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            summary = await scope.ServiceProvider.GetRequiredService<ILegacyImportService>().RollbackAsync(batch);
+        }
+
+        Assert.Equal(1, summary.Removed);
+        Assert.Equal(1, summary.KeptBecauseOfActivity);
+        using var check = _factory.Services.CreateScope();
+        Assert.Null(await check.ServiceProvider.GetRequiredService<IFileStorageService>().OpenReadAsync(photoKey));
+        Assert.True(await check.ServiceProvider.GetRequiredService<ApplicationDbContext>().Members.AnyAsync(m => m.MembershipNo == withHistory));
+    }
 }

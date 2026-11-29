@@ -56,7 +56,14 @@ public class LegacyImportService(
                 continue;
             }
 
-            if (options.DryRun) { outcomes.Add(Outcome(LegacyImportResult.WouldCreate, null)); continue; }
+            if (options.DryRun)
+            {
+                var dryPhoto = FirstPhotoName(row.Photo);
+                outcomes.Add(dryPhoto != "" && !File.Exists(Path.Combine(options.PhotoDirectory ?? "", dryPhoto))
+                    ? Outcome(LegacyImportResult.Failed, $"Photo file not found: {dryPhoto}")
+                    : Outcome(LegacyImportResult.WouldCreate, null));
+                continue;
+            }
 
             try
             {
@@ -69,6 +76,11 @@ public class LegacyImportService(
                 logger.LogError(ex, "Legacy import failed for {MembershipNo}", membershipNo);
                 db.ChangeTracker.Clear();
                 outcomes.Add(Outcome(LegacyImportResult.Failed, ex.Message));
+            }
+            finally
+            {
+                // A failed (swallowed) audit write must not leave an Added AuditLog for the next row's SaveChanges.
+                db.ChangeTracker.Clear();
             }
         }
 
@@ -136,41 +148,65 @@ public class LegacyImportService(
 
     public async Task<LegacyRollbackSummary> RollbackAsync(string batch, CancellationToken cancellationToken = default)
     {
-        var users = await db.Users
+        var userIds = await db.Users.AsNoTracking()
             .Where(u => u.IsLegacyImport && u.LegacyImportBatch == batch && u.LegacyClaimedAt == null)
+            .Select(u => u.Id)
             .ToListAsync(cancellationToken);
 
         int removed = 0, kept = 0;
-        foreach (var user in users)
+        foreach (var userId in userIds)
         {
-            var member = await db.Members.FirstOrDefaultAsync(m => m.UserId == user.Id, cancellationToken);
-            if (member is not null
-                && (await db.Payments.AnyAsync(p => p.MemberId == member.Id, cancellationToken)
-                    || await db.EventRegistrations.AnyAsync(r => r.MemberId == member.Id, cancellationToken)))
+            cancellationToken.ThrowIfCancellationRequested();
+            try
             {
+                if (await RemoveUserAsync(userId, batch, cancellationToken)) removed++; else kept++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Rollback failed for user {UserId}; keeping it", userId);
+                db.ChangeTracker.Clear();
                 kept++;
-                continue;
             }
-
-            var uploads = await db.MemberUploads.Where(u => u.UserId == user.Id).ToListAsync(cancellationToken);
-            foreach (var upload in uploads) await storage.DeleteAsync(upload.StorageKey, cancellationToken);
-            db.MemberUploads.RemoveRange(uploads);
-            if (member is not null) db.Members.Remove(member);
-            await db.SaveChangesAsync(cancellationToken);
-
-            var result = await userManager.DeleteAsync(user);
-            if (!result.Succeeded)
-            {
-                logger.LogError("Rollback could not delete user {UserId}: {Errors}", user.Id, string.Join("; ", result.Errors.Select(e => e.Description)));
-                continue;
-            }
-
-            await auditLog.RecordAsync("legacy.rollback", null, null, "User", user.Id,
-                JsonSerializer.Serialize(new { batch, membershipNo = member?.MembershipNo }), cancellationToken);
-            removed++;
         }
 
         return new LegacyRollbackSummary(removed, kept);
+    }
+
+    /// <summary>Returns true if removed, false if kept (activity on record, or the user could not be deleted).</summary>
+    private async Task<bool> RemoveUserAsync(Guid userId, string batch, CancellationToken cancellationToken)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+        if (user is null) return false;
+
+        var member = await db.Members.FirstOrDefaultAsync(m => m.UserId == userId, cancellationToken);
+        if (member is not null
+            && (await db.Payments.AnyAsync(p => p.MemberId == member.Id, cancellationToken)
+                || await db.EventRegistrations.AnyAsync(r => r.MemberId == member.Id, cancellationToken)
+                || await db.PrcVerificationHistories.AnyAsync(h => h.MemberId == member.Id, cancellationToken)))
+        {
+            return false;
+        }
+
+        var uploads = await db.MemberUploads.Where(u => u.UserId == userId).ToListAsync(cancellationToken);
+        var keys = uploads.Select(u => u.StorageKey).ToList();
+        db.MemberUploads.RemoveRange(uploads);
+        if (member is not null) db.Members.Remove(member);
+        await db.SaveChangesAsync(cancellationToken);
+
+        // Files go only after the rows are saved, so a failed save never leaves rows pointing at deleted files.
+        foreach (var key in keys) await storage.DeleteAsync(key, cancellationToken);
+
+        var result = await userManager.DeleteAsync(user);
+        if (!result.Succeeded)
+        {
+            logger.LogError("Rollback could not delete user {UserId}: {Errors}", userId, string.Join("; ", result.Errors.Select(e => e.Description)));
+            return false;
+        }
+
+        await auditLog.RecordAsync("legacy.rollback", null, null, "User", userId,
+            JsonSerializer.Serialize(new { batch, membershipNo = member?.MembershipNo }), cancellationToken);
+        db.ChangeTracker.Clear();
+        return true;
     }
 
     // The Photo cell may rarely hold several filenames separated by "; " - only the first is used.
