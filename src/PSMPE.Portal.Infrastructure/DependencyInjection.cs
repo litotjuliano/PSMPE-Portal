@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -26,6 +27,13 @@ public static class DependencyInjection
             options.UseNpgsql(configuration.GetConnectionString("DefaultConnection")));
 
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<ApplicationDbContext>());
+
+        // Persist data-protection keys in the database. They sign claim, password-reset and email
+        // verification links; with the default container-local key ring every deploy (container
+        // recreation) would invalidate all outstanding links. The keys are covered by the DB backup.
+        services.AddDataProtection()
+            .SetApplicationName("PSMPE.Portal")
+            .PersistKeysToDbContext<ApplicationDbContext>();
 
         services
             .AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
