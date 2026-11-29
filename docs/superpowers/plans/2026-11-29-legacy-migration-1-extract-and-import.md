@@ -2857,16 +2857,44 @@ Hand `scratch/legacy-import/PSMPE-legacy-members-clean.xlsx` to the reviewing ad
 - `Review`/`Duplicates` tabs: fix rows on the `Members` tab (split names, fix emails/birthdates,
   put `Y` in `Keep` on the right version of a duplicate). Those rows go in Pass 2.
 
-## 2. Local dev rehearsal (production copy)
+## 2. Local rehearsal in the shadow environment (production copy)
+The shadow (`docker-compose.prod-copy.yml`, project `psmpe-prodcopy`) uses its own database
+`psmpe_prod_restore` and uploads volume, with email pointed at a dead address. Your normal dev
+database is never touched. Prerequisites and restore: see the header of that file and
+`docs/backup-sop.md`.
+
+**2a. Save a clean starting point (once, before the first import).** In the dev Postgres container:
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod-copy.yml up -d db
-dotnet run --project src/PSMPE.Portal.WebAPI -- legacy-import \
-  --file scratch/legacy-import/PSMPE-legacy-members-clean.xlsx --photos scratch/legacy-import/photos \
-  --batch pass1 --dry-run
+docker compose exec postgres psql -U psmpe_user -d postgres \
+  -c "CREATE DATABASE psmpe_prod_restore_preimport TEMPLATE psmpe_prod_restore;"
 ```
-Read the report (`scratch/legacy-import/legacy-import-report-*.xlsx`). Then run again without
-`--dry-run`. Check: Members count rose by the number of `Created`; open 20 random imported members
-in the admin and compare with the original cards; photos show on their profiles.
+(Stop the shadow backend first: a template copy needs no open connections to the source.)
+
+**2b. Import, check, undo, repeat.**
+```bash
+P="docker compose -p psmpe-prodcopy -f docker-compose.yml -f docker-compose.prod-copy.yml"
+$P up -d --build
+$P run --rm -v "$PWD/scratch/legacy-import:/legacy" backend legacy-import \
+  --file /legacy/PSMPE-legacy-members-clean.xlsx --photos /legacy/photos --batch pass1 --dry-run
+# read scratch/legacy-import/legacy-import-report-*.xlsx, then the same command without --dry-run
+```
+Check in the shadow web app (http://localhost:5173): the Members count rose by the number of
+`Created`; 20 random imported members match the original cards; photos show on their profiles.
+To try again after fixing the workbook or code:
+```bash
+$P run --rm backend legacy-import --rollback pass1
+```
+
+**2c. Final rehearsal from a clean state.** Reset the shadow database to the saved starting point,
+then run 2b once more end to end, exactly as production will be run:
+```bash
+$P stop backend
+docker compose exec postgres psql -U psmpe_user -d postgres \
+  -c "DROP DATABASE psmpe_prod_restore;" \
+  -c "CREATE DATABASE psmpe_prod_restore TEMPLATE psmpe_prod_restore_preimport;"
+$P up -d backend
+```
+Photos left in the shadow uploads volume by earlier runs are harmless (new runs use new account ids).
 
 ## 3. Staging
 Copy `scratch/legacy-import/` to the staging host (e.g. `/opt/psmpe/legacy-import`), then:
