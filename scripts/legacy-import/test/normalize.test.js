@@ -184,3 +184,9 @@ test('normalizeMemberClass: dotted abbreviations', () => {
   assert.equal(n.normalizeMemberClass('F.M.'), 'Full');
   assert.equal(n.normalizeMemberClass('A.M.'), 'Associate');
 });
+
+test('normalizeEmail: characters Identity cannot use as a username become BAD (empty email, asListed kept)', () => {
+  assert.deepEqual(n.normalizeEmail("o'brien@gmail.com"), { asListed: "o'brien@gmail.com", email: '' });
+  assert.deepEqual(n.normalizeEmail('muñoz@gmail.com'), { asListed: 'muñoz@gmail.com', email: '' });
+  assert.equal(n.normalizeEmail('a.b+c@sub.example.ph').email, 'a.b+c@sub.example.ph');
+});

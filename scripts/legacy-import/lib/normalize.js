@@ -27,6 +27,8 @@ function parseIdCell(raw) {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Identity's default AllowedUserNameCharacters (UserName = Email) - anything else cannot be imported.
+const IDENTITY_SAFE_EMAIL_RE = /^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 function normalizeEmail(raw) {
   const asListed = String(raw ?? '').trim();
@@ -38,7 +40,7 @@ function normalizeEmail(raw) {
   s = (s.split(/[\s/;,]+/).find((t) => t.includes('@')) || '').toLowerCase();
   s = s.replace(/^[<>"'()]+/, '').replace(/[<>"'().,;]+$/, '');
   if ((s.split('@')[1] || '').includes('..')) s = '';
-  return { asListed, email: EMAIL_RE.test(s) ? s : '' };
+  return { asListed, email: EMAIL_RE.test(s) && IDENTITY_SAFE_EMAIL_RE.test(s) ? s : '' };
 }
 
 const SUFFIX_RE = /^(JR|SR|II|III|IV|V)\.?$/i;

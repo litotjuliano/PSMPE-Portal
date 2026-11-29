@@ -56,9 +56,14 @@ public static partial class LegacyRowValidator
     }
 
     public static bool IsValidEmail(string email) =>
-        MailAddress.TryCreate(email, out var parsed)
+        email.All(IsIdentityUserNameChar)
+        && MailAddress.TryCreate(email, out var parsed)
         && string.Equals(parsed.Address, email, StringComparison.OrdinalIgnoreCase)
         && parsed.Host.Contains('.');
+
+    // Identity's default AllowedUserNameCharacters; UserName = Email, so anything else cannot be imported.
+    private static bool IsIdentityUserNameChar(char c) =>
+        c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '.' or '_' or '@' or '+';
 
     [GeneratedRegex("^PE\\d{4}$", RegexOptions.IgnoreCase)]
     private static partial Regex MembershipNoRegex();

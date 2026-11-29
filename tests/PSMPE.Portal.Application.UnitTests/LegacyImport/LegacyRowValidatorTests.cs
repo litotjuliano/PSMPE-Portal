@@ -26,6 +26,12 @@ public class LegacyRowValidatorTests
     public void BadMembershipNo_IsBlocked(string no, string expected) =>
         Assert.Contains(expected, LegacyRowValidator.Validate([Row(no: no)])[0]);
 
+    [Theory]
+    [InlineData("o'brien@gmail.com")]
+    [InlineData("muñoz@gmail.com")]
+    public void EmailIdentityCannotUseAsUserName_IsBlocked(string email) =>
+        Assert.Contains("BAD_EMAIL", LegacyRowValidator.Validate([Row(email: email)])[0]);
+
     [Fact]
     public void MissingSplitName_IsBlocked() =>
         Assert.Contains("NAME_CHECK", LegacyRowValidator.Validate([Row(first: "")])[0]);
