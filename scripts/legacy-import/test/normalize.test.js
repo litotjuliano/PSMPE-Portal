@@ -89,3 +89,43 @@ test('parseName: ambiguous names are not split', () => {
     assert.equal(r.fullNameAsListed, raw);
   }
 });
+
+test('parseBirthdate: Excel serial number, numeric string, Date and text', () => {
+  assert.equal(n.parseBirthdate(23836), '1965-04-04');
+  assert.equal(n.parseBirthdate('23836'), '1965-04-04');
+  assert.equal(n.parseBirthdate(new Date(Date.UTC(1978, 4, 21))), '1978-05-21');
+  assert.equal(n.parseBirthdate('MAY. 21, 1978'), '1978-05-21');
+  assert.equal(n.parseBirthdate('SEPT. 22, 1991'), '1991-09-22');
+  assert.equal(n.parseBirthdate('MARCH. 28, 1989'), '1989-03-28');
+  assert.equal(n.parseBirthdate('5/21/1978'), '1978-05-21');
+});
+
+test('parseBirthdate: unreadable or blank gives empty', () => {
+  assert.equal(n.parseBirthdate('sometime in 1970'), '');
+  assert.equal(n.parseBirthdate(''), '');
+  assert.equal(n.parseBirthdate(null), '');
+});
+
+test('pairLicenses: RMP number picked by position, rest kept', () => {
+  assert.deepEqual(n.pairLicenses('RMP/ME', '9952/57419'), { prcLicenseNo: '9952', otherLicenses: 'ME 57419' });
+  assert.deepEqual(n.pairLicenses('CE/RMP', '111/222'), { prcLicenseNo: '222', otherLicenses: 'CE 111' });
+  assert.deepEqual(n.pairLicenses('RMP/ ARCH.', '3112/19179'), { prcLicenseNo: '3112', otherLicenses: 'ARCH 19179' });
+});
+
+test('pairLicenses: no RMP, or counts that do not line up', () => {
+  assert.deepEqual(n.pairLicenses('ME', '38827'), { prcLicenseNo: '', otherLicenses: 'ME 38827' });
+  assert.deepEqual(n.pairLicenses('RMP/CE/SE', '1766'), { prcLicenseNo: '1766', otherLicenses: 'CE; SE' });
+  assert.deepEqual(n.pairLicenses('', ''), { prcLicenseNo: '', otherLicenses: '' });
+});
+
+test('normalizeMemberClass', () => {
+  assert.equal(n.normalizeMemberClass('FM'), 'Full');
+  assert.equal(n.normalizeMemberClass('FULL MEMBER - '), 'Full');
+  assert.equal(n.normalizeMemberClass('MEMBER 4/1/11'), 'Member');
+  assert.equal(n.normalizeMemberClass('AM'), 'Associate');
+  assert.equal(n.normalizeMemberClass('ASSOCIATE MEMBER-'), 'Associate');
+  assert.equal(n.normalizeMemberClass('AFFILIATE-'), 'Affiliate');
+  assert.equal(n.normalizeMemberClass('SPECIAL MEMBER-'), 'Special');
+  assert.equal(n.normalizeMemberClass('STUDENT'), 'Student');
+  assert.equal(n.normalizeMemberClass('Chairman BOMP'), '');
+});

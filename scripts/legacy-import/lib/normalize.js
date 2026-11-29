@@ -104,4 +104,60 @@ function parseName(raw) {
   return out;
 }
 
-module.exports = { isoDate, expandYear, parseIdCell, normalizeEmail, parseName };
+const MONTHS = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+
+function fromExcelSerial(serial) {
+  const d = new Date(Date.UTC(1899, 11, 30) + Math.round(serial) * 86400000);
+  return isoDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+}
+
+function parseBirthdate(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (v instanceof Date) return isoDate(v.getUTCFullYear(), v.getUTCMonth() + 1, v.getUTCDate());
+  if (typeof v === 'number') return fromExcelSerial(v);
+  const s = String(v).trim();
+  if (/^\d{4,5}$/.test(s)) return fromExcelSerial(Number(s));
+  const text = s.match(/^([A-Z]{3})[A-Z]*\.?\s*(\d{1,2}),?\s*(\d{4})$/i);
+  if (text && MONTHS[text[1].toUpperCase()]) return isoDate(Number(text[3]), MONTHS[text[1].toUpperCase()], Number(text[2]));
+  const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (mdy) return isoDate(expandYear(mdy[3]), Number(mdy[1]), Number(mdy[2]));
+  return '';
+}
+
+function splitTokens(s) {
+  return String(s ?? '').split('/').map((t) => t.trim().replace(/\.+$/, '')).filter(Boolean);
+}
+
+function pairLicenses(licenses, prcNos) {
+  const names = splitTokens(licenses).map((t) => t.toUpperCase());
+  const nums = splitTokens(prcNos);
+  const rmpIndex = names.indexOf('RMP');
+  const aligned = names.length === nums.length;
+
+  let prcLicenseNo = '';
+  if (rmpIndex >= 0) {
+    if (aligned) prcLicenseNo = nums[rmpIndex];
+    else if (rmpIndex === 0 && nums.length >= 1) prcLicenseNo = nums[0];
+  }
+
+  const others = [];
+  names.forEach((name, i) => {
+    if (i === rmpIndex) return;
+    others.push(aligned ? `${name} ${nums[i]}` : name);
+  });
+  if (rmpIndex < 0 && !aligned && nums.length) others.push(`PRC No. ${nums.join('/')}`);
+  return { prcLicenseNo, otherLicenses: others.join('; ') };
+}
+
+function normalizeMemberClass(position) {
+  const s = String(position ?? '').toUpperCase().replace(/[\d/()\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/\bSTUDENT\b/.test(s)) return 'Student';
+  if (/\bSPECIAL\b/.test(s)) return 'Special';
+  if (/\bAFFILIATE\b/.test(s)) return 'Affiliate';
+  if (/\bASSOCIATE\b/.test(s) || /^AM\b/.test(s)) return 'Associate';
+  if (/^FM\b/.test(s) || /\bFULL\b/.test(s)) return 'Full';
+  if (/^MEMBER\b/.test(s)) return 'Member';
+  return '';
+}
+
+module.exports = { isoDate, expandYear, parseIdCell, normalizeEmail, parseName, parseBirthdate, pairLicenses, normalizeMemberClass };
