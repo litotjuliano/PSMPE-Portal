@@ -41,4 +41,9 @@ public class ApplicationUser : IdentityUser<Guid>
     /// <summary>When the legacy member (or staff on their behalf) activated the account. Null = unclaimed:
     /// nothing may email the account except the legacy claim flow.</summary>
     public DateTimeOffset? LegacyClaimedAt { get; set; }
+
+    /// <summary>Set when staff activate an account with a temporary password (legacy assisted
+    /// activation). The sign-in response carries it and the web app forces a password change before
+    /// anything else; AccountController.ChangeMyPassword clears it.</summary>
+    public bool MustChangePassword { get; set; }
 }
