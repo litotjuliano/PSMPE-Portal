@@ -102,6 +102,7 @@ public static class DependencyInjection
         services.AddScoped<ILogRetentionService, LogRetentionService>();
         services.AddHostedService<LogRetentionBackgroundService>();
         services.AddScoped<IMembershipLifecycleService, MembershipLifecycleService>();
+        services.AddScoped<PSMPE.Portal.Application.LegacyImport.ILegacyImportService, LegacyImportService>();
         services.AddHostedService<MembershipLifecycleBackgroundService>();
 
         // Falls back to logging-only when no real SMTP host is configured, so local dev keeps
