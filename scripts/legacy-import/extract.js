@@ -22,6 +22,7 @@ async function main() {
   await src.xlsx.readFile(source);
 
   const rows = [];
+  const photoCount = new Map();
   src.eachSheet((ws) => {
     const grid = new Map();
     ws.eachRow({ includeEmpty: false }, (row, r) => {
@@ -39,9 +40,10 @@ async function main() {
     for (const [imageId, card] of assignPhotos(cards, anchors)) {
       const image = src.getImage(imageId);
       const row = cardRows.get(card);
-      const file = `${row.MembershipNo || 'NOID'}_${ws.id}-${card.row}-${card.col}.${image.extension}`;
+      const file = `${row.MembershipNo || 'NOID'}_${ws.id}-${card.row}-${card.col}-img${imageId}.${image.extension}`;
       fs.writeFileSync(path.join(outDir, 'photos', file), image.buffer);
-      row.Photo = file;
+      row.Photo = row.Photo ? `${row.Photo}; ${file}` : file;
+      photoCount.set(row, (photoCount.get(row) || 0) + 1);
     }
     rows.push(...cardRows.values());
   });
@@ -68,6 +70,9 @@ async function main() {
   await out.xlsx.writeFile(target);
   console.log(`Wrote ${target}`);
   for (const [item, count] of summary(rows)) console.log(`${item}: ${count}`);
+  const multi = [...photoCount].filter(([, n]) => n > 1);
+  for (const [row, n] of multi) console.warn(`WARNING: ${row.MembershipNo || 'NOID'} (${row.SourceSheet} row ${row.SourceRow}) has ${n} photos`);
+  console.log(`Cards with more than one photo: ${multi.length}`);
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

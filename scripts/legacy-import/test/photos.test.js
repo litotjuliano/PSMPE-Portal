@@ -25,3 +25,19 @@ test('assignPhotos: a photo anchored at the name row belongs to that card, not t
   const result = assignPhotos(cards, [{ sheet: 's', row: 21, col: 2, imageId: 'n' }]);
   assert.equal(result.get('n'), cards[2]);
 });
+
+test('assignPhotos: a photo anchored 1 row above the next card name row goes to the next card', () => {
+  const c = [{ sheet: 's', row: 45, col: 10, top: 44 }, { sheet: 's', row: 66, col: 10, top: 65 }];
+  const result = assignPhotos(c, [{ sheet: 's', row: 64, col: 10, imageId: 'p' }]);
+  assert.equal(result.get('p'), c[1]);
+});
+
+test('assignPhotos: tolerance is 3 rows above the name row', () => {
+  const c = [{ sheet: 's', row: 45, col: 10, top: 44 }, { sheet: 's', row: 66, col: 10, top: 65 }];
+  const result = assignPhotos(c, [
+    { sheet: 's', row: 62, col: 10, imageId: 'in' },
+    { sheet: 's', row: 61, col: 10, imageId: 'out' },
+  ]);
+  assert.equal(result.get('in'), c[1]);
+  assert.equal(result.get('out'), c[0]);
+});

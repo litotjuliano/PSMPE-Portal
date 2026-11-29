@@ -8,7 +8,8 @@ function assignPhotos(cards, anchors) {
     for (const card of cards) {
       if (card.sheet !== a.sheet) continue;
       if (a.col < card.col || a.col >= card.col + 3) continue;
-      if (card.top > a.row) continue;
+      // In the real directory photos are often anchored 1-3 rows above the card's name row.
+      if (card.top - 3 > a.row) continue;
       if (!best || card.top > best.top) best = card;
     }
     if (best) result.set(a.imageId, best);
