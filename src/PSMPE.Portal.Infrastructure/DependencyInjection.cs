@@ -45,7 +45,8 @@ public static class DependencyInjection
                 options.Lockout.AllowedForNewUsers = true;
             })
             .AddEntityFrameworkStores<ApplicationDbContext>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<Identity.LegacyClaimTokenProvider>(Application.LegacyImport.LegacyAccount.ClaimTokenProvider);
 
         services
             .AddAuthentication(options =>

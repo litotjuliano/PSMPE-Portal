@@ -95,6 +95,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<PSMPE.Portal.WebAPI.Services.LegacyClaimLinkSender>();
+builder.Services.AddScoped<PSMPE.Portal.WebAPI.Extensions.AuthResponseFactory>();
 
 builder.Services.AddCors(options =>
 {
