@@ -71,8 +71,10 @@ assisted activation → validity check.
 | `LastName`, `FirstName`, `MiddleInitial`, `Suffix` | filled **only** when the name matches the clean pattern; otherwise empty + `NAME_CHECK` |
 | `NameNote` | non-name text removed from the name (`ABROAD JAN. 24, 2014`, `deceased Feb. 2012`) |
 | `Deceased`, `DeceasedOn` | from `(+)`, `+ 9/25/15`, `(†)`, `(deceased …)` |
+| `EmailAsListed` | the raw email cell as printed, kept so the validator can tell a bad email from no email |
 | `Email` | lowercased, syntax-checked, repaired (`http://www.x@yahoo.com` → `x@yahoo.com`, `mailto:` stripped) |
 | `Mobile`, `HousePhone`, `OfficePhone`, `Fax` | as written |
+| `BirthdateAsListed` | the raw birthday cell as printed, kept for the same reason (an unparseable date vs. none) |
 | `Birthdate` | Excel serial or text (`MAY. 21, 1978`) → ISO date |
 | `PrcLicenseNo` | the RMP number, taken from `PRC No.` at the same position as `RMP` in `Licenses` |
 | `OtherLicenses` | remaining license/number pairs as text (`CE 57419; ARCH 27297`) |
