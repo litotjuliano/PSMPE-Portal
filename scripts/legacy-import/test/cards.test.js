@@ -42,3 +42,35 @@ test('parseCards skips blank template cards', () => {
   const g = grid([[2, 1, 'I.D.NO.'], [3, 1, 'Position']]);
   assert.equal(parseCards(g, 's').length, 0);
 });
+
+test('surnames that start with a label prefix are not mistaken for labels', () => {
+  const g = grid([
+    [1, 1, 'REYES, ANA M.'],
+    [2, 1, 'I.D.NO.'], [2, 3, 'PE 0010'],
+    [3, 1, 'Tel. Nos. (Res.)'], [3, 3, '555-1234'],
+    [5, 1, 'TELAN, JUAN P.'],
+    [6, 1, 'I.D.NO.'], [6, 3, 'PE 0011'],
+    [7, 1, 'Position'], [7, 3, 'FM'],
+    [9, 1, 'YMBONG, ANA M.'],
+    [10, 1, 'I.D.NO.'], [10, 3, 'PE 0012'],
+  ]);
+  const cards = parseCards(g, 's');
+  assert.equal(cards.length, 3);
+  assert.equal(cards[0].fields.telRes, '555-1234');
+  assert.equal(cards[1].nameRaw, 'TELAN, JUAN P.');
+  assert.equal(cards[2].nameRaw, 'YMBONG, ANA M.');
+});
+
+test('real label spellings still match, and top is the name row', () => {
+  const { labelOf } = require('../lib/cards');
+  const cases = { 'I.D.NO.': 'id', 'Position  ': 'position', 'Licenses    ': 'licenses', 'PRC No.   ': 'prcNo',
+    'Chapter    ': 'chapter', 'Address   (res)': 'residence', 'Address   (off)': 'office', 'Birthday    ': 'birthday',
+    'Tel. Nos. (Res.)': 'telRes', 'Ofc.': 'ofc', '(Off.)': 'ofc', 'Fax No': 'fax', 'Cellphone': 'cell',
+    'Cellfone': 'cell', 'E-mail Add.': 'email', 'YM Add': 'ym' };
+  for (const [t, k] of Object.entries(cases)) assert.equal(labelOf(t), k, t);
+  for (const t of ['TELLO', 'CELLONA', 'FAXON', 'BIRTHA', 'YMBONG']) assert.equal(labelOf(t), null, t);
+  const g = grid([[5, 1, 'CRUZ, PEDRO L.'], [7, 1, 'I.D.NO.'], [7, 3, 'PE 0003']]);
+  const [c] = parseCards(g, 's');
+  assert.equal(c.top, 5);
+  assert.equal(c.nameRow, 5);
+});

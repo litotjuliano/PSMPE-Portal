@@ -1,20 +1,20 @@
 'use strict';
 
 const LABELS = [
-  [/^I\.?D\.?\s*NO/i, 'id'],
-  [/^Position/i, 'position'],
-  [/^Licen/i, 'licenses'],
-  [/^PRC/i, 'prcNo'],
-  [/^Chapter/i, 'chapter'],
+  [/^I\.?D\.?\s*NO\b/i, 'id'],
+  [/^Position\b/i, 'position'],
+  [/^Licen[sc]es?\b/i, 'licenses'],
+  [/^PRC\b/i, 'prcNo'],
+  [/^Chapter\b/i, 'chapter'],
   [/^Address\s*\(res/i, 'residence'],
   [/^Address\s*\(off/i, 'office'],
-  [/^Birth/i, 'birthday'],
-  [/^Tel/i, 'telRes'],
-  [/^(Ofc|\(Off)/i, 'ofc'],
-  [/^Fax/i, 'fax'],
-  [/^Cell/i, 'cell'],
-  [/^E-?\s*mail/i, 'email'],
-  [/^YM/i, 'ym'],
+  [/^Birth\s*(day|date)\b/i, 'birthday'],
+  [/^Tel\b/i, 'telRes'],
+  [/^(Ofc\b|\(Off)/i, 'ofc'],
+  [/^Fax\b/i, 'fax'],
+  [/^Cell\s*(fone|phone)?\b/i, 'cell'],
+  [/^E-?\s*mail\b/i, 'email'],
+  [/^YM\b/i, 'ym'],
 ];
 
 function text(v) {
@@ -67,10 +67,12 @@ function parseCards(grid, sheetName) {
   const cards = [];
   for (const [idRow, c] of idCells.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
     let nameRaw = '';
+    let top = idRow;
     for (const d of [1, 2, 3]) {
       const t = text(get(idRow - d, c));
-      if (t && !labelOf(t)) { nameRaw = t; break; }
-      if (labelOf(t)) break;
+      const isLabel = labelOf(t) !== null;
+      if (t && (!isLabel || t.includes(','))) { nameRaw = t; top = idRow - d; break; }
+      if (isLabel) break;
     }
     const idRaw = valueAt(idRow, c);
     const fields = {};
@@ -78,9 +80,9 @@ function parseCards(grid, sheetName) {
     let current = null;
     for (let r = idRow + 1; r <= idRow + 25; r++) {
       const labelText = text(get(r, c));
+      if (labelText && hasIdBelow(r, c) && (!labelOf(labelText) || labelText.includes(','))) break; // next card's name
       const key = labelOf(labelText);
       if (key === 'id') break;
-      if (labelText && !key && hasIdBelow(r, c)) break; // next card's name
       const value = valueAt(r, c);
       if (key) {
         current = key;
@@ -92,7 +94,7 @@ function parseCards(grid, sheetName) {
       if (current && extra) fields[current] = [fields[current], extra].filter(Boolean).join(', ');
     }
     if (!nameRaw && !idRaw) continue; // blank template
-    cards.push({ sheet: sheetName, row: idRow, col: c, nameRow: idRow - 1, nameRaw, idRaw, fields, raw });
+    cards.push({ sheet: sheetName, row: idRow, col: c, nameRow: top, top, nameRaw, idRaw, fields, raw });
   }
   return cards;
 }

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cardToRow, finalizeRows, BLOCKING } = require('../lib/rows');
+const { cardToRow, finalizeRows, needsReview, BLOCKING } = require('../lib/rows');
 
 const card = (over = {}) => ({
   sheet: 'main', row: 2, col: 1,
@@ -65,4 +65,34 @@ test('different people sharing a PE number: nobody kept, all flagged', () => {
 test('two kept rows with the same email are both flagged', () => {
   const rows = finalizeRows([cardToRow(card()), cardToRow(card({ idRaw: 'PE 0009', nameRaw: 'REYES, ANA M.' }))]);
   assert.ok(rows.every((r) => r.Flags.split(',').includes('DUP_EMAIL')));
+});
+
+test('needsReview covers rows with no valid PE number', () => {
+  const rows = finalizeRows([cardToRow(card({ idRaw: '' })), cardToRow(card({ idRaw: 'garbage' })), cardToRow(card({ idRaw: 'PE 0020' }))]);
+  assert.ok(needsReview(rows[0]) && needsReview(rows[1]));
+  assert.equal(needsReview(rows[2]), false);
+});
+
+test('deceased marker does not make the same person look different', () => {
+  const rows = finalizeRows([
+    cardToRow(card({ nameRaw: 'SANTOS, JUAN P. (deceased Feb. 2012)' })),
+    cardToRow(card({ sheet: 'other', fields: { residence: '', cell: '' } })),
+  ]);
+  assert.equal(rows.filter((r) => r.Keep === 'Y').length, 1);
+  assert.ok(rows.every((r) => !r.Flags.split(',').includes('DUP_ID')));
+});
+
+test('merge copies deceased status and a missing email onto the kept row', () => {
+  const base = { licenses: 'RMP', prcNo: '1234', chapter: 'Naga', position: 'FM' };
+  const dead = cardToRow(card({ sheet: 'other', nameRaw: 'SANTOS, JUAN P. (+) 1/2/15', fields: { ...base } }));
+  const full = cardToRow(card({ fields: { ...base, residence: '12 Mabini St.', cell: '0917-0000000', email: '' } }));
+  const withMail = cardToRow(card({ sheet: 'third', fields: { ...base, email: 'juan@example.com' } }));
+  const rows = finalizeRows([dead, full, withMail]);
+  const kept = rows.find((r) => r.Keep === 'Y');
+  assert.equal(kept.SourceSheet, 'main');
+  assert.equal(kept.Deceased, 'Y');
+  assert.equal(kept.DeceasedOn, '1/2/15');
+  assert.equal(kept.Status, 'Deactivated');
+  assert.equal(kept.Email, 'juan@example.com');
+  assert.ok(!kept.Flags.includes('NO_EMAIL'));
 });

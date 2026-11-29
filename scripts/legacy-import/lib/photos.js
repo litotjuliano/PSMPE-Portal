@@ -8,8 +8,8 @@ function assignPhotos(cards, anchors) {
     for (const card of cards) {
       if (card.sheet !== a.sheet) continue;
       if (a.col < card.col || a.col >= card.col + 3) continue;
-      if (card.row > a.row + 1) continue;
-      if (!best || card.row > best.row) best = card;
+      if (card.top > a.row) continue;
+      if (!best || card.top > best.top) best = card;
     }
     if (best) result.set(a.imageId, best);
   }

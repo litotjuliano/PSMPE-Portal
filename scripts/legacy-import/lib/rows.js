@@ -63,11 +63,29 @@ function rowFlags(r) {
 }
 
 const completeness = (r) => COMPLETENESS_FIELDS.filter((k) => r[k]).length;
-const nameKey = (r) => r.FullNameAsListed.toUpperCase().replace(/[^A-ZÑ]/g, '');
+const lettersOnly = (x) => x.toUpperCase().replace(/[^A-ZÑ]/g, '');
+function nameKey(r) {
+  if (r.LastName && r.FirstName) return lettersOnly(r.LastName + r.FirstName + r.MiddleInitial);
+  let s = r.FullNameAsListed.replace(/\([^)]*\)/g, ' ');
+  if (r.NameNote) s = s.replace(r.NameNote, ' ');
+  return lettersOnly(s);
+}
+
+function mergeInto(best, group) {
+  const dead = group.filter((r) => r.Deceased === 'Y');
+  if (dead.length) {
+    best.Deceased = 'Y';
+    best.DeceasedOn = best.DeceasedOn || dead.map((r) => r.DeceasedOn).find(Boolean) || '';
+    best.Status = 'Deactivated';
+  }
+  if (!best.Email) {
+    const other = group.find((r) => r.Email);
+    if (other) { best.Email = other.Email; best.EmailAsListed = other.EmailAsListed; }
+  }
+}
 
 function finalizeRows(rows) {
-  const flagsByRow = new Map(rows.map((r) => [r, rowFlags(r)]));
-
+  const dupIds = [];
   const byId = new Map();
   for (const r of rows) {
     if (!r.MembershipNo) continue;
@@ -80,10 +98,14 @@ function finalizeRows(rows) {
     if (samePerson) {
       const best = [...group].sort((a, b) => completeness(b) - completeness(a))[0];
       best.Keep = 'Y';
+      mergeInto(best, group);
     } else {
-      group.forEach((r) => flagsByRow.get(r).push('DUP_ID'));
+      dupIds.push(...group);
     }
   }
+
+  const flagsByRow = new Map(rows.map((r) => [r, rowFlags(r)]));
+  dupIds.forEach((r) => flagsByRow.get(r).push('DUP_ID'));
 
   const byEmail = new Map();
   for (const r of rows) {
@@ -101,6 +123,12 @@ function finalizeRows(rows) {
 
 const isBlocked = (r) => r.Flags.split(',').some((f) => BLOCKING.has(f));
 
+/** Rows the admin must look at: kept-but-blocked, plus rows that can never be kept (no valid ID, or clashing ID). */
+function needsReview(r) {
+  const flags = r.Flags.split(',');
+  return (r.Keep === 'Y' && isBlocked(r)) || flags.includes('DUP_ID') || flags.includes('MISSING_ID');
+}
+
 function chapterList(rows) {
   const counts = new Map();
   for (const r of rows) if (r.ChapterRaw) counts.set(r.ChapterRaw, (counts.get(r.ChapterRaw) || 0) + 1);
@@ -116,4 +144,4 @@ function summary(rows) {
   return out;
 }
 
-module.exports = { cardToRow, finalizeRows, isBlocked, chapterList, summary, BLOCKING };
+module.exports = { cardToRow, finalizeRows, isBlocked, needsReview, chapterList, summary, BLOCKING };
