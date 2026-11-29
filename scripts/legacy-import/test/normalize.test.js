@@ -129,3 +129,58 @@ test('normalizeMemberClass', () => {
   assert.equal(n.normalizeMemberClass('STUDENT'), 'Student');
   assert.equal(n.normalizeMemberClass('Chairman BOMP'), '');
 });
+
+test('parseName: titles in the given part stay unsplit', () => {
+  for (const raw of ['SANTOS, ENGR. JUAN P.', 'SANTOS, DR. JUAN P.', 'SANTOS, ATTY JUAN P.', 'SANTOS, ARCH. JUAN P.', 'SANTOS, PROF. JUAN P.']) {
+    const r = n.parseName(raw);
+    assert.equal(r.lastName, '', raw); assert.equal(r.firstName, '', raw); assert.equal(r.middleInitial, '', raw);
+    assert.equal(r.fullNameAsListed, raw);
+  }
+});
+
+test('parseName: two trailing initials stay unsplit', () => {
+  for (const raw of ['SANTOS, JUAN D. P.', 'SANTOS, JUAN P. Q.']) {
+    const r = n.parseName(raw);
+    assert.equal(r.lastName, '', raw); assert.equal(r.firstName, '', raw); assert.equal(r.middleInitial, '', raw);
+  }
+});
+
+test('parseName: unrecognised trailing text leaves the whole name unsplit', () => {
+  const r = n.parseName('SANTOS, MARIA B. CRUZ');
+  assert.equal(r.lastName, ''); assert.equal(r.firstName, ''); assert.equal(r.middleInitial, ''); assert.equal(r.nameNote, '');
+  const ok = n.parseName('SANTOS, JOSE R. RETIRED');
+  assert.equal(ok.lastName, 'Santos'); assert.equal(ok.nameNote, 'RETIRED');
+});
+
+test('parseName: leading initial in given part is allowed', () => {
+  const r = n.parseName('SANTOS, J. PABLO R.');
+  assert.equal(r.lastName, 'Santos'); assert.equal(r.firstName, 'J. Pablo'); assert.equal(r.middleInitial, 'R.');
+});
+
+test('parseBirthdate: serial range and two-digit years', () => {
+  assert.equal(n.parseBirthdate('1978'), '');
+  assert.equal(n.parseBirthdate(0), '');
+  assert.equal(n.parseBirthdate(-5), '');
+  assert.equal(n.parseBirthdate(99999), '');
+  assert.equal(n.parseBirthdate('99999'), '');
+  assert.equal(n.parseBirthdate(23836), '1965-04-04');
+  assert.equal(n.parseBirthdate('5/21/25'), '1925-05-21');
+  assert.equal(n.parseBirthdate('5/21/05'), '2005-05-21');
+});
+
+test('normalizeEmail: strips wrapping punctuation, rejects double dots in domain', () => {
+  assert.equal(n.normalizeEmail('juan@yahoo.com.').email, 'juan@yahoo.com');
+  assert.equal(n.normalizeEmail('<a@b.com>').email, 'a@b.com');
+  assert.equal(n.normalizeEmail('"a@b.com"').email, 'a@b.com');
+  assert.equal(n.normalizeEmail('a@b..com').email, '');
+});
+
+test('pairLicenses: unaligned numbers are never dropped', () => {
+  assert.deepEqual(n.pairLicenses('ME/RMP', '57419'), { prcLicenseNo: '', otherLicenses: 'ME; PRC No. 57419' });
+  assert.deepEqual(n.pairLicenses('RMP', '9952/1234'), { prcLicenseNo: '9952', otherLicenses: 'PRC No. 1234' });
+});
+
+test('normalizeMemberClass: dotted abbreviations', () => {
+  assert.equal(n.normalizeMemberClass('F.M.'), 'Full');
+  assert.equal(n.normalizeMemberClass('A.M.'), 'Associate');
+});

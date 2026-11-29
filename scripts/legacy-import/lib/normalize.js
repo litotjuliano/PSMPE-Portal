@@ -36,6 +36,8 @@ function normalizeEmail(raw) {
     .replace(/^www\./i, '')
     .replace(/\/+$/, '');
   s = (s.split(/[\s/;,]+/).find((t) => t.includes('@')) || '').toLowerCase();
+  s = s.replace(/^[<>"'()]+/, '').replace(/[<>"'().,;]+$/, '');
+  if ((s.split('@')[1] || '').includes('..')) s = '';
   return { asListed, email: EMAIL_RE.test(s) ? s : '' };
 }
 
@@ -55,6 +57,9 @@ const DECEASED_PATTERNS = [
   /\(\s*deceased\s*([^)]*)\)/i,                           // "(deceased Feb. 2012)"
   /\s\+\s*(\d{1,2}\/\d{1,2}\/\d{2,4})\s*$/,                // "+ 9/25/15"
 ];
+
+const TITLE_TOKENS = new Set(['ENGR', 'DR', 'ATTY', 'ARCH', 'ENG', 'PROF']);
+const NOTE_START_RE = /^(ABROAD|RETIRED|RESIGNED|MIGRATED|DROPPED|DECEASED|OFW)\b/i;
 
 const NAME_PART = "[A-ZÑ][A-ZÑ'.\\- ]*?";
 const CLEAN_RE = new RegExp(`^(${NAME_PART}),\\s*(${NAME_PART})\\s+([A-ZÑ])\\.?$`, 'i');
@@ -88,14 +93,20 @@ function parseName(raw) {
   const noted = s.match(CLEAN_WITH_NOTE_RE);
   if (noted) {
     s = noted[1];
-    out.nameNote = noted[2].trim();
+    const note = noted[2].trim();
+    // Only a recognisable note is split off; anything else could be part of the name.
+    if (!/\d/.test(note) && !NOTE_START_RE.test(note)) return out;
+    out.nameNote = note;
   }
 
   const m = s.match(CLEAN_RE);
   if (!m || (s.match(/,/g) || []).length !== 1) return out;
 
   const given = m[2].trim();
-  if (given.split(/\s+/).some((w) => SUFFIX_RE.test(w))) return out;
+  const givenWords = given.split(/\s+/);
+  if (givenWords.some((w) => SUFFIX_RE.test(w))) return out;
+  if (givenWords.some((w) => TITLE_TOKENS.has(w.replace(/\./g, '').toUpperCase()))) return out;
+  if (/^[A-ZÑ]\.?$/i.test(givenWords[givenWords.length - 1])) return out;
 
   out.lastName = titleCase(m[1].trim());
   out.firstName = titleCase(given);
@@ -111,16 +122,26 @@ function fromExcelSerial(serial) {
   return isoDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
 }
 
+function expandBirthYear(y) {
+  if (String(y).length === 4) return Number(y);
+  const n = Number(y);
+  return 2000 + n <= new Date().getUTCFullYear() - 15 ? 2000 + n : 1900 + n;
+}
+
+function fromSerialInRange(n) {
+  return n >= 10000 && n <= 60000 ? fromExcelSerial(n) : '';
+}
+
 function parseBirthdate(v) {
   if (v === null || v === undefined || v === '') return '';
   if (v instanceof Date) return isoDate(v.getUTCFullYear(), v.getUTCMonth() + 1, v.getUTCDate());
-  if (typeof v === 'number') return fromExcelSerial(v);
+  if (typeof v === 'number') return fromSerialInRange(v);
   const s = String(v).trim();
-  if (/^\d{4,5}$/.test(s)) return fromExcelSerial(Number(s));
+  if (/^\d{4,5}$/.test(s)) return fromSerialInRange(Number(s));
   const text = s.match(/^([A-Z]{3})[A-Z]*\.?\s*(\d{1,2}),?\s*(\d{4})$/i);
   if (text && MONTHS[text[1].toUpperCase()]) return isoDate(Number(text[3]), MONTHS[text[1].toUpperCase()], Number(text[2]));
   const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (mdy) return isoDate(expandYear(mdy[3]), Number(mdy[1]), Number(mdy[2]));
+  if (mdy) return isoDate(expandBirthYear(mdy[3]), Number(mdy[1]), Number(mdy[2]));
   return '';
 }
 
@@ -145,12 +166,15 @@ function pairLicenses(licenses, prcNos) {
     if (i === rmpIndex) return;
     others.push(aligned ? `${name} ${nums[i]}` : name);
   });
-  if (rmpIndex < 0 && !aligned && nums.length) others.push(`PRC No. ${nums.join('/')}`);
+  if (!aligned) {
+    const leftover = prcLicenseNo ? nums.slice(1) : nums;
+    if (leftover.length) others.push(`PRC No. ${leftover.join('/')}`);
+  }
   return { prcLicenseNo, otherLicenses: others.join('; ') };
 }
 
 function normalizeMemberClass(position) {
-  const s = String(position ?? '').toUpperCase().replace(/[\d/()\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const s = String(position ?? '').toUpperCase().replace(/\./g, '').replace(/[\d/()\-]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (/\bSTUDENT\b/.test(s)) return 'Student';
   if (/\bSPECIAL\b/.test(s)) return 'Special';
   if (/\bAFFILIATE\b/.test(s)) return 'Affiliate';
