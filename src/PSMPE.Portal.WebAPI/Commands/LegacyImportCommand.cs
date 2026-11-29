@@ -44,7 +44,14 @@ public static class LegacyImportCommand
             }
         }
 
-        if (rollback is not null) return new(null, null, null, false, null, null, rollback, null);
+        if (rollback is not null)
+        {
+            return file is not null || photos is not null || batch is not null || mask is not null || report is not null || dryRun
+                ? Fail("--rollback cannot be combined with import options.")
+                : new(null, null, null, false, null, null, rollback, null);
+        }
+
+        if (batch is not null && (string.IsNullOrWhiteSpace(batch) || batch.Length > 64)) return Fail("--batch must be 1–64 characters.");
         if (string.IsNullOrWhiteSpace(file)) return Fail("--file is required.");
         if (string.IsNullOrWhiteSpace(batch)) return Fail("--batch is required.");
         if (mask is not null && !LegacyRowValidator.IsValidEmail(mask)) return Fail("--mask-emails must be an email address.");

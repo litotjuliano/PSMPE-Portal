@@ -163,12 +163,14 @@ public class AuthController(
         }
     }
 
+    private static bool IsUnclaimedLegacy(ApplicationUser user) => user.IsLegacyImport && user.LegacyClaimedAt is null;
+
     [HttpPost("verify-email")]
     [EnableRateLimiting(RateLimitingServiceExtensions.AuthIpPolicy)]
     public async Task<ActionResult<AuthResponse>> VerifyEmail(VerifyEmailRequest request)
     {
         var user = await userManager.FindByIdAsync(request.UserId.ToString());
-        if (user is null)
+        if (user is null || IsUnclaimedLegacy(user))
         {
             return BadRequest(new { message = "Invalid verification link." });
         }
@@ -192,7 +194,7 @@ public class AuthController(
         const string genericMessage = "If an account with that email exists and isn't yet verified, a new verification email has been sent.";
 
         var user = await userManager.FindByEmailAsync(request.Email);
-        if (user is null || user.EmailConfirmed)
+        if (user is null || user.EmailConfirmed || IsUnclaimedLegacy(user))
         {
             // Don't reveal whether the account exists or is already verified.
             return Ok(new ResendVerificationEmailResponse(genericMessage));

@@ -297,4 +297,19 @@ public class LegacyImportServiceTests : IClassFixture<CustomWebApplicationFactor
         Assert.Null(await check.ServiceProvider.GetRequiredService<IFileStorageService>().OpenReadAsync(photoKey));
         Assert.True(await check.ServiceProvider.GetRequiredService<ApplicationDbContext>().Members.AnyAsync(m => m.MembershipNo == withHistory));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PhotoWithPathTraversal_DoesNotReadOutsideThePhotoDirectory(bool dryRun)
+    {
+        var photoDir = Directory.CreateDirectory(Path.Combine(_photoDir, "inner")).FullName;
+        await File.WriteAllBytesAsync(Path.Combine(_photoDir, "p.jpg"), [0xFF, 0xD8, 0xFF, 0xE0, 1]);
+
+        var outcome = Assert.Single(await ImportAsync(Opts(dryRun: dryRun, photos: photoDir), null,
+            Row(NewNo(), $"{Guid.NewGuid()}@example.com", photo: "../p.jpg")));
+
+        Assert.Equal(LegacyImportResult.Failed, outcome.Result);
+        Assert.Contains("p.jpg", outcome.Detail);
+    }
 }

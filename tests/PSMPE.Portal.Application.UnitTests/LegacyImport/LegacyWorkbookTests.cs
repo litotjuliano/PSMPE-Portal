@@ -86,4 +86,20 @@ public class LegacyWorkbookTests : IDisposable
         Assert.Equal("NAME_CHECK", ws.Cell(3, 4).GetString());
         Assert.Equal(3, ws.LastRowUsed()!.RowNumber());
     }
+
+    [Fact]
+    public void Read_DuplicateHeader_ThrowsClearError()
+    {
+        var path = Path.Combine(_dir, "dup.xlsx");
+        using (var wb = new XLWorkbook())
+        {
+            var ws = wb.AddWorksheet("Members");
+            ws.Cell(1, 1).Value = "MembershipNo";
+            ws.Cell(1, 2).Value = "membershipno";
+            wb.SaveAs(path);
+        }
+
+        var ex = Assert.Throws<InvalidDataException>(() => LegacyWorkbookReader.Read(path));
+        Assert.Contains("appears more than once in the Members sheet", ex.Message);
+    }
 }

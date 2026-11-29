@@ -5,10 +5,8 @@ All working files live in `scratch/legacy-import/` (git-ignored). They contain p
 never commit, attach or share them.
 
 ## 0. Prerequisites
-- The release containing the `AddLegacyImportFields` migration is deployed and the backend has
-  started at least once (startup applies migrations).
+- The target database has been migrated and seeded by a normal backend start (that creates the Member role and the legacy columns). Startup applies migrations when `Seed:Enabled` is true (the docker-compose default), and the release containing the `AddLegacyImportFields` migration must be deployed first. The import does not migrate the database itself; on a database that was never started, every row fails.
 - Node 20+ for the extract step.
-- The target database has been migrated and seeded by a normal backend start (that is what creates the Member role and the legacy columns). The import does not migrate the database itself; on a database that was never started, every row fails.
 
 ## 1. Extract (any machine with the source file)
 Close the source file in Excel, then:
@@ -63,8 +61,10 @@ Photos left in the shadow uploads volume by earlier runs are harmless (new runs 
 
 ## 3. Staging
 Copy `scratch/legacy-import/` to the staging host (e.g. `/opt/psmpe/legacy-import`), then:
+(Use the same project name and compose files as the running stack (production: see `scripts/backup-production.sh` for the project name), so the command cannot create a separate stack.)
 ```bash
-docker compose run --rm -v /opt/psmpe/legacy-import:/legacy backend legacy-import \
+docker compose -p <project> -f docker-compose.yml [-f <env override>] run --rm \
+  -v /opt/psmpe/legacy-import:/legacy backend legacy-import \
   --file /legacy/PSMPE-legacy-members-clean.xlsx --photos /legacy/photos --batch pass1 \
   --mask-emails <test-inbox@yourdomain> --dry-run
 ```
@@ -73,6 +73,10 @@ Repeat without `--dry-run`. **`--mask-emails` is mandatory on staging** so no re
 emailed from it.
 
 ## 4. Production
+**Do not run the production import until the legacy claim flow (Plan 2) is deployed — until then imported members cannot activate their accounts.**
+
+Use the full compose pattern from §3 with the production project name and compose files.
+
 1. Full backup: `scripts/backup-production.sh` (database + uploads). Confirm both files exist.
 2. Dry run (same command as staging, **without** `--mask-emails`), review the report. Dry runs also check that each row's photo file exists; a missing photo shows as Failed.
 3. Real run. Keep the report until staff sign off, then delete it.
@@ -83,7 +87,7 @@ imported are skipped automatically.
 
 ## Rollback
 ```bash
-docker compose run --rm backend legacy-import --rollback pass1
+docker compose -p <project> -f docker-compose.yml [-f <env override>] run --rm backend legacy-import --rollback pass1
 ```
 Removes only that batch's accounts that are still unclaimed. Members with payments, event registrations or RMP-verification history are kept and counted, never deleted.
 Restoring the backup is the last resort, and only right after a run.

@@ -18,7 +18,16 @@ public static class LegacyWorkbookReader
             throw new InvalidDataException($"'{path}' has no 'Members' sheet.");
         }
 
-        var headers = ws.Row(1).CellsUsed().ToDictionary(c => c.GetString().Trim(), c => c.Address.ColumnNumber, StringComparer.OrdinalIgnoreCase);
+        var headers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var cell in ws.Row(1).CellsUsed())
+        {
+            var name = cell.GetString().Trim();
+            if (!headers.TryAdd(name, cell.Address.ColumnNumber))
+            {
+                throw new InvalidDataException($"Column '{name}' appears more than once in the Members sheet.");
+            }
+        }
+
         var rows = new List<LegacyMemberRow>();
         var last = ws.LastRowUsed()?.RowNumber() ?? 1;
 

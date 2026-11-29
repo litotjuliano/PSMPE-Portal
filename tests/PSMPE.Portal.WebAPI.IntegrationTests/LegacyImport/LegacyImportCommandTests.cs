@@ -41,6 +41,11 @@ public class LegacyImportCommandTests
         new[] { "legacy-import", "--file", "x.xlsx" },
         new[] { "legacy-import", "--file", "x.xlsx", "--batch", "b", "--bogus" },
         new[] { "legacy-import", "--file", "x.xlsx", "--batch", "b", "--mask-emails", "not-an-email" },
+        new[] { "legacy-import", "--file", "x.xlsx", "--batch", new string('x', 65) },
+        new[] { "legacy-import", "--file", "x.xlsx", "--batch", " " },
+        new[] { "legacy-import", "--rollback", "b", "--file", "x.xlsx" },
+        new[] { "legacy-import", "--rollback", "b", "--dry-run" },
+        new[] { "legacy-import", "--rollback", "b", "--batch", "b" },
     };
 
     [Theory]

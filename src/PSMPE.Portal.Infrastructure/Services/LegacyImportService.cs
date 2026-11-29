@@ -211,7 +211,7 @@ public class LegacyImportService(
 
     // The Photo cell may rarely hold several filenames separated by "; " - only the first is used.
     private static string FirstPhotoName(string photo) =>
-        photo.Split(';').Select(p => p.Trim()).FirstOrDefault(p => p != "") ?? "";
+        Path.GetFileName(photo.Split(';').Select(p => p.Trim()).FirstOrDefault(p => p != "") ?? ""); // GetFileName: a cell like "../x.jpg" cannot leave the photo folder
 
     private static string ResolveEmail(LegacyMemberRow row, string membershipNo, string? maskInbox)
     {
