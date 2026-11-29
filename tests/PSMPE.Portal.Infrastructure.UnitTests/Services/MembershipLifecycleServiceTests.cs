@@ -198,4 +198,25 @@ public class MembershipLifecycleServiceTests : IDisposable
         Assert.Equal(MembershipStatus.Expired, verifyDb.Members.Single(m => m.Id == wellPastGrace.Id).Status);
         Assert.Equal(MembershipStatus.Active, verifyDb.Members.Single(m => m.Id == notYetDue.Id).Status);
     }
+
+    [Fact]
+    public async Task ProcessDailyAsync_UnclaimedLegacyMember_GetsNoReminder_ClaimedOneDoes()
+    {
+        await using var db = _dbFactory.CreateContext();
+        await SeedGracePeriodConfigAsync(db);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var unclaimed = BuildActiveMember(today.AddDays(7));
+        unclaimed.User.IsLegacyImport = true;
+        var claimed = BuildActiveMember(today.AddDays(7));
+        claimed.User.IsLegacyImport = true;
+        claimed.User.LegacyClaimedAt = DateTimeOffset.UtcNow;
+        db.Members.AddRange(unclaimed, claimed);
+        await db.SaveChangesAsync();
+        var emailSender = new RecordingEmailSender();
+
+        await CreateService(db, emailSender, new FakeDateTimeProvider(DateTimeOffset.UtcNow)).ProcessDailyAsync();
+
+        var sent = Assert.Single(emailSender.Sent);
+        Assert.Equal(claimed.User.Email, sent.To);
+    }
 }

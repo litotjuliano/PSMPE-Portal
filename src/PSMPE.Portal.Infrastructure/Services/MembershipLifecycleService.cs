@@ -31,7 +31,8 @@ public class MembershipLifecycleService(
     private async Task SendRemindersAsync(DateOnly today, CancellationToken cancellationToken)
     {
         var candidates = await db.Members
-            .Where(m => m.Status == MembershipStatus.Active && m.RenewalDueDate != null)
+            .Where(m => m.Status == MembershipStatus.Active && m.RenewalDueDate != null
+                && !(m.User.IsLegacyImport && m.User.LegacyClaimedAt == null))
             .Select(m => new ReminderCandidate(m.Id, m.User.Email!, m.FirstName, m.RenewalDueDate!.Value))
             .ToListAsync(cancellationToken);
 
