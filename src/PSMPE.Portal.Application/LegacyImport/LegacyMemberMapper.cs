@@ -18,18 +18,18 @@ public static class LegacyMemberMapper
         return new Member
         {
             UserId = userId,
-            FirstName = row.FirstName.Trim(),
-            MiddleName = NullIfEmpty(row.MiddleInitial),
-            LastName = row.LastName.Trim(),
-            Suffix = NullIfEmpty(row.Suffix),
-            LegacyFullName = NullIfEmpty(row.FullNameAsListed),
+            FirstName = Truncate(row.FirstName, 128) ?? "",
+            MiddleName = Truncate(row.MiddleInitial, 128),
+            LastName = Truncate(row.LastName, 128) ?? "",
+            Suffix = Truncate(row.Suffix, 32),
+            LegacyFullName = Truncate(row.FullNameAsListed, 256),
             Birthdate = row.Birthdate,
-            MobileNumber = Truncate(row.Mobile, 32),
-            HousePhone = NullIfEmpty(row.HousePhone),
+            MobileNumber = FirstMobile(row.Mobile),
+            HousePhone = Truncate(row.HousePhone, 32),
             Street = Truncate(row.ResidenceAddress, StreetMax),
             Country = "Philippines",
             BusinessAddress = Truncate(row.OfficeAddress, BusinessAddressMax),
-            PrcLicenseNo = NullIfEmpty(row.PrcLicenseNo),
+            PrcLicenseNo = Truncate(row.PrcLicenseNo, 64),
             PrcIdVerified = true, // a PE number was only issued after verification
             MembershipNo = row.MembershipNo.ToUpperInvariant(),
             MemberType = MemberTypes.Regular,
@@ -39,7 +39,7 @@ public static class LegacyMemberMapper
             HasPortalAccess = false,
             SubmittedAt = joined,
             ApprovedAt = joined,
-            LegacyMemberClass = NullIfEmpty(row.MemberClass),
+            LegacyMemberClass = Truncate(row.MemberClass, 32),
             LegacyNotes = BuildNotes(row),
         };
     }
@@ -60,6 +60,7 @@ public static class LegacyMemberMapper
         var lines = new List<string>();
         void Add(string label, string value) { if (!string.IsNullOrWhiteSpace(value)) lines.Add($"{label}: {value.Trim()}"); }
 
+        if (FirstMobile(row.Mobile) != NullIfEmpty(row.Mobile)) Add("Mobile (full)", row.Mobile);
         Add("Other licenses", row.OtherLicenses);
         Add("Office phone", row.OfficePhone);
         Add("Fax", row.Fax);
@@ -71,6 +72,9 @@ public static class LegacyMemberMapper
 
         return lines.Count == 0 ? null : Truncate(string.Join("\n", lines), NotesMax);
     }
+
+    private static string? FirstMobile(string mobile) =>
+        Truncate(mobile.Split(['/', ',', ';']).Select(p => p.Trim()).FirstOrDefault(p => p != "") ?? "", 32);
 
     private static string? NullIfEmpty(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

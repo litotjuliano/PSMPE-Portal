@@ -81,4 +81,45 @@ public class LegacyMemberMapperTests
         Assert.Contains($"Residence (full): {longAddress}", m.LegacyNotes);
         Assert.Equal(Now, m.SubmittedAt);
     }
+
+    [Fact]
+    public void TwoMobileNumbers_KeepFirstAndFullTextInNotes()
+    {
+        var m = LegacyMemberMapper.ToMember(
+            new LegacyMemberRow { MembershipNo = "PE4", FirstName = "A", LastName = "B", Mobile = "0917-1234567/0918-7654321" },
+            Guid.NewGuid(), null, Now);
+        Assert.Equal("0917-1234567", m.MobileNumber);
+        Assert.Contains("Mobile (full): 0917-1234567/0918-7654321", m.LegacyNotes);
+    }
+
+    [Fact]
+    public void SingleMobile_HasNoFullMobileNote()
+    {
+        var m = LegacyMemberMapper.ToMember(
+            new LegacyMemberRow { MembershipNo = "PE5", FirstName = "A", LastName = "B", Mobile = "0917-1234567" },
+            Guid.NewGuid(), null, Now);
+        Assert.Equal("0917-1234567", m.MobileNumber);
+        Assert.DoesNotContain("Mobile (full)", m.LegacyNotes ?? "");
+    }
+
+    [Fact]
+    public void OverLongFields_AreTruncatedToColumnLimits()
+    {
+        string L(int n) => new('x', n);
+        var m = LegacyMemberMapper.ToMember(
+            new LegacyMemberRow
+            {
+                MembershipNo = "PE6", FirstName = L(300), LastName = L(300), MiddleInitial = L(300), Suffix = L(100),
+                HousePhone = L(100), PrcLicenseNo = L(100), FullNameAsListed = L(400), MemberClass = L(100),
+            },
+            Guid.NewGuid(), null, Now);
+        Assert.True(m.FirstName.Length <= 128);
+        Assert.True(m.LastName.Length <= 128);
+        Assert.True(m.MiddleName!.Length <= 128);
+        Assert.True(m.Suffix!.Length <= 32);
+        Assert.True(m.HousePhone!.Length <= 32);
+        Assert.True(m.PrcLicenseNo!.Length <= 64);
+        Assert.True(m.LegacyFullName!.Length <= 256);
+        Assert.True(m.LegacyMemberClass!.Length <= 32);
+    }
 }
