@@ -209,4 +209,43 @@ public class LegacyImportServiceTests : IClassFixture<CustomWebApplicationFactor
         var member = await db.Members.SingleAsync(m => m.MembershipNo == no);
         Assert.Equal(1, await db.MemberUploads.CountAsync(u => u.UserId == member.UserId && u.Kind == UploadKind.Photo));
     }
+
+    [Fact]
+    public async Task Rollback_RemovesOnlyUnclaimedAccountsOfThatBatch()
+    {
+        var batch = $"rb-{Guid.NewGuid():N}";
+        var unclaimed = NewNo();
+        var claimed = NewNo();
+        var otherBatch = NewNo();
+        var withPayment = NewNo();
+        await ImportAsync(new LegacyImportOptions(batch, false, null, null), null,
+            Row(unclaimed, $"{Guid.NewGuid()}@example.com"), Row(claimed, $"{Guid.NewGuid()}@example.com"),
+            Row(withPayment, $"{Guid.NewGuid()}@example.com"));
+        await ImportAsync(new LegacyImportOptions("other-batch", false, null, null), null, Row(otherBatch, $"{Guid.NewGuid()}@example.com"));
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var claimedMember = await db.Members.Include(m => m.User).SingleAsync(m => m.MembershipNo == claimed);
+            claimedMember.User.LegacyClaimedAt = DateTimeOffset.UtcNow;
+            var payer = await db.Members.SingleAsync(m => m.MembershipNo == withPayment);
+            db.Payments.Add(new Payment { MemberId = payer.Id, Kind = PaymentKind.Renewal, Amount = 100, PaidOn = new DateOnly(2026, 11, 1) });
+            await db.SaveChangesAsync();
+        }
+
+        LegacyRollbackSummary summary;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            summary = await scope.ServiceProvider.GetRequiredService<ILegacyImportService>().RollbackAsync(batch);
+        }
+
+        Assert.Equal(1, summary.Removed);
+        Assert.Equal(1, summary.KeptBecauseOfActivity);
+        using var check = _factory.Services.CreateScope();
+        var checkDb = check.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.False(await checkDb.Members.AnyAsync(m => m.MembershipNo == unclaimed));
+        Assert.True(await checkDb.Members.AnyAsync(m => m.MembershipNo == claimed));
+        Assert.True(await checkDb.Members.AnyAsync(m => m.MembershipNo == withPayment));
+        Assert.True(await checkDb.Members.AnyAsync(m => m.MembershipNo == otherBatch));
+    }
 }

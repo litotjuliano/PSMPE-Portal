@@ -134,8 +134,44 @@ public class LegacyImportService(
         }
     }
 
-    public Task<LegacyRollbackSummary> RollbackAsync(string batch, CancellationToken cancellationToken = default) =>
-        throw new NotImplementedException("Implemented in Task 14.");
+    public async Task<LegacyRollbackSummary> RollbackAsync(string batch, CancellationToken cancellationToken = default)
+    {
+        var users = await db.Users
+            .Where(u => u.IsLegacyImport && u.LegacyImportBatch == batch && u.LegacyClaimedAt == null)
+            .ToListAsync(cancellationToken);
+
+        int removed = 0, kept = 0;
+        foreach (var user in users)
+        {
+            var member = await db.Members.FirstOrDefaultAsync(m => m.UserId == user.Id, cancellationToken);
+            if (member is not null
+                && (await db.Payments.AnyAsync(p => p.MemberId == member.Id, cancellationToken)
+                    || await db.EventRegistrations.AnyAsync(r => r.MemberId == member.Id, cancellationToken)))
+            {
+                kept++;
+                continue;
+            }
+
+            var uploads = await db.MemberUploads.Where(u => u.UserId == user.Id).ToListAsync(cancellationToken);
+            foreach (var upload in uploads) await storage.DeleteAsync(upload.StorageKey, cancellationToken);
+            db.MemberUploads.RemoveRange(uploads);
+            if (member is not null) db.Members.Remove(member);
+            await db.SaveChangesAsync(cancellationToken);
+
+            var result = await userManager.DeleteAsync(user);
+            if (!result.Succeeded)
+            {
+                logger.LogError("Rollback could not delete user {UserId}: {Errors}", user.Id, string.Join("; ", result.Errors.Select(e => e.Description)));
+                continue;
+            }
+
+            await auditLog.RecordAsync("legacy.rollback", null, null, "User", user.Id,
+                JsonSerializer.Serialize(new { batch, membershipNo = member?.MembershipNo }), cancellationToken);
+            removed++;
+        }
+
+        return new LegacyRollbackSummary(removed, kept);
+    }
 
     // The Photo cell may rarely hold several filenames separated by "; " - only the first is used.
     private static string FirstPhotoName(string photo) =>
