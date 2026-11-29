@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using PSMPE.Portal.Application.LegacyImport;
 using PSMPE.Portal.Application.Auth;
 using PSMPE.Portal.Application.Common.Interfaces;
 using PSMPE.Portal.Domain.Entities;
@@ -163,7 +164,7 @@ public class AuthController(
         }
     }
 
-    private static bool IsUnclaimedLegacy(ApplicationUser user) => user.IsLegacyImport && user.LegacyClaimedAt is null;
+    private static bool IsUnclaimedLegacy(ApplicationUser user) => LegacyAccount.IsUnclaimed(user);
 
     [HttpPost("verify-email")]
     [EnableRateLimiting(RateLimitingServiceExtensions.AuthIpPolicy)]

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using PSMPE.Portal.Application.LegacyImport;
 using PSMPE.Portal.Application.Common.Interfaces;
 using PSMPE.Portal.Application.Common.Models;
 using PSMPE.Portal.Application.Members;
@@ -718,7 +719,7 @@ public class AdminController(
     /// API, not even by itself. Used to reject Update/Delete/AssignRole/RemoveRole on any target
     /// that holds Super Admin.
     /// </summary>
-    private static bool IsUnclaimedLegacy(ApplicationUser user) => user.IsLegacyImport && user.LegacyClaimedAt is null;
+    private static bool IsUnclaimedLegacy(ApplicationUser user) => LegacyAccount.IsUnclaimed(user);
 
     private BadRequestObjectResult LegacyUnclaimedResult() => BadRequest(new
     {

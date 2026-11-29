@@ -20,9 +20,9 @@ public class LegacyImportService(
     IAuditLogService auditLog,
     ILogger<LegacyImportService> logger) : ILegacyImportService
 {
-    public const string PlaceholderDomain = "invalid.local";
+    public const string PlaceholderDomain = LegacyAccount.PlaceholderDomain;
 
-    public static string PlaceholderEmail(string membershipNo) => $"legacy-{membershipNo.ToLowerInvariant()}@{PlaceholderDomain}";
+    public static string PlaceholderEmail(string membershipNo) => LegacyAccount.PlaceholderEmail(membershipNo);
 
     public async Task<IReadOnlyList<LegacyImportOutcome>> ImportAsync(
         IReadOnlyList<LegacyMemberRow> rows, IReadOnlyDictionary<string, string> chapterMap,
