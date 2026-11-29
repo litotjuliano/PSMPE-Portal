@@ -89,6 +89,15 @@ public class AuthController(
         var existing = await userManager.FindByEmailAsync(request.Email);
         if (existing is not null)
         {
+            if (IsUnclaimedLegacy(existing))
+            {
+                return Conflict(new
+                {
+                    message = "This email belongs to an existing PSMPE membership record. Use \"Claim your membership\" to activate it instead of registering again.",
+                    code = "LEGACY_UNCLAIMED_ACCOUNT",
+                });
+            }
+
             return Conflict(new { message = "An account with this email already exists." });
         }
 
@@ -185,7 +194,7 @@ public class AuthController(
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await GetPermissionsAsync(roles);
         var (token, expiresAt) = jwtTokenGenerator.GenerateToken(user, roles, permissions);
-        return Ok(new AuthResponse(token, expiresAt, user.Email!, user.DisplayName, roles.ToList(), permissions.ToList()));
+        return Ok(new AuthResponse(token, expiresAt, user.Email!, user.DisplayName, roles.ToList(), permissions.ToList(), user.MustChangePassword));
     }
 
 [HttpPost("resend-verification-email")]
@@ -411,6 +420,18 @@ public class AuthController(
             return Unauthorized(new { message = genericFailure });
         }
 
+        if (IsUnclaimedLegacy(user))
+        {
+            // An imported legacy record has no password yet. Saying so (instead of the generic
+            // failure) is what gets a senior member to the claim page; Register already reveals
+            // that the email exists, so this leaks nothing new.
+            return StatusCode(403, new
+            {
+                message = "This membership record hasn't been activated yet. Use \"Claim your membership\" to set your password.",
+                code = "LEGACY_UNCLAIMED",
+            });
+        }
+
         if (await userManager.IsLockedOutAsync(user))
         {
             return StatusCode(403, new { message = lockedMessage, code = "ACCOUNT_LOCKED" });
@@ -444,6 +465,6 @@ public class AuthController(
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await GetPermissionsAsync(roles);
         var (token, expiresAt) = jwtTokenGenerator.GenerateToken(user, roles, permissions);
-        return Ok(new AuthResponse(token, expiresAt, user.Email!, user.DisplayName, roles.ToList(), permissions.ToList()));
+        return Ok(new AuthResponse(token, expiresAt, user.Email!, user.DisplayName, roles.ToList(), permissions.ToList(), user.MustChangePassword));
     }
 }
