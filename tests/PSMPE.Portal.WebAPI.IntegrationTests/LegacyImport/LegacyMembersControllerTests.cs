@@ -1,0 +1,188 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using PSMPE.Portal.Application.Auth;
+using PSMPE.Portal.Application.LegacyImport;
+using PSMPE.Portal.Domain.Entities;
+using PSMPE.Portal.Domain.Enums;
+using PSMPE.Portal.WebAPI.IntegrationTests.TestSupport;
+
+namespace PSMPE.Portal.WebAPI.IntegrationTests.LegacyImport;
+
+public class LegacyMembersControllerTests : IClassFixture<CustomWebApplicationFactory>, IAsyncLifetime
+{
+    private readonly CustomWebApplicationFactory _factory;
+    private readonly HttpClient _client;
+
+    public LegacyMembersControllerTests(CustomWebApplicationFactory factory)
+    {
+        _factory = factory;
+        _client = factory.CreateClient();
+    }
+
+    public Task InitializeAsync() => _factory.InitializeAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    private async Task<string> TokenForAsync(string role)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        return (await _client.CreatePrivilegedUserAsync(users, role)).Token;
+    }
+
+    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, string token, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, url).WithBearer(token);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        return _client.SendAsync(request);
+    }
+
+    private async Task<ApplicationUser> ReloadAsync(Guid userId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return (await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByIdAsync(userId.ToString()))!;
+    }
+
+    [Fact]
+    public async Task Get_ReturnsLegacyDetails()
+    {
+        var (user, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var dto = await (await SendAsync(HttpMethod.Get, $"/api/admin/legacy-members/{member.Id}", token))
+            .Content.ReadFromJsonAsync<LegacyAccountDto>();
+
+        Assert.True(dto!.IsLegacy);
+        Assert.False(dto.IsClaimed);
+        Assert.Equal(user.Email, dto.Email);
+        Assert.Equal("TESTER, LEGACY", dto.LegacyFullName);
+        Assert.Equal("Expired", dto.MemberStatus);
+    }
+
+    [Fact]
+    public async Task Endpoints_RequireMemberManagement()
+    {
+        var (_, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var token = await TokenForAsync(RoleNames.Member);
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/admin/legacy-members/{member.Id}/claim-link", token, new SendLegacyClaimLinkRequest(null));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ClaimLink_ToExistingEmail_ReturnsALink()
+    {
+        var (user, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/admin/legacy-members/{member.Id}/claim-link", token, new SendLegacyClaimLinkRequest(null));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<SendLegacyClaimLinkResponse>();
+        Assert.Equal(user.Email, body!.SentTo);
+        Assert.Contains("/claim-account?userId=", body.DevClaimLink);
+    }
+
+    [Fact]
+    public async Task ClaimLink_WithNewEmail_ChangesTheEmailFirst()
+    {
+        var (user, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services, email: $"legacy-pe{Guid.NewGuid():N}@invalid.local");
+        var token = await TokenForAsync(RoleNames.Admin);
+        var newEmail = $"{Guid.NewGuid()}@example.com";
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/admin/legacy-members/{member.Id}/claim-link", token, new SendLegacyClaimLinkRequest(newEmail));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var reloaded = await ReloadAsync(user.Id);
+        Assert.Equal(newEmail, reloaded.Email);
+        Assert.Equal(newEmail, reloaded.UserName);
+        Assert.False(reloaded.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task ClaimLink_PlaceholderWithoutNewEmail_IsRejected()
+    {
+        var (_, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services, email: $"legacy-pe{Guid.NewGuid():N}@invalid.local");
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/admin/legacy-members/{member.Id}/claim-link", token, new SendLegacyClaimLinkRequest(null));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("EMAIL_REQUIRED", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task ClaimLink_EmailUsedByAnotherAccount_IsRejected()
+    {
+        var (_, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var (other, _) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/admin/legacy-members/{member.Id}/claim-link", token, new SendLegacyClaimLinkRequest(other.Email));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("EMAIL_IN_USE", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task ClaimLink_ForAlreadyClaimedAccount_IsRejected()
+    {
+        var (user, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var u = await users.FindByIdAsync(user.Id.ToString());
+            u!.LegacyClaimedAt = DateTimeOffset.UtcNow;
+            await users.UpdateAsync(u);
+        }
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/admin/legacy-members/{member.Id}/claim-link", token, new SendLegacyClaimLinkRequest(null));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("LEGACY_ALREADY_CLAIMED", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task AssistedActivation_ActivatesWithATemporaryPasswordThatMustBeChanged()
+    {
+        var (user, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services, email: $"legacy-pe{Guid.NewGuid():N}@invalid.local");
+        var token = await TokenForAsync(RoleNames.Admin);
+        var email = $"{Guid.NewGuid()}@example.com";
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/admin/legacy-members/{member.Id}/assisted-activation", token,
+            new AssistedActivationRequest(email, "Phone"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<AssistedActivationResponse>();
+        Assert.Equal(email, body!.Email);
+        var reloaded = await ReloadAsync(user.Id);
+        Assert.True(reloaded.EmailConfirmed);
+        Assert.True(reloaded.MustChangePassword);
+        Assert.NotNull(reloaded.LegacyClaimedAt);
+        Assert.Equal(DataPrivacyConsent.CurrentVersion, reloaded.DataPrivacyConsentVersion);
+
+        var login = await (await _client.PostAsJsonFromNewClientIpAsync("/api/auth/login", new LoginRequest(email, body.TemporaryPassword)))
+            .Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.True(login!.MustChangePassword);
+    }
+
+    [Theory]
+    [InlineData("", "Phone", "EMAIL_REQUIRED")]
+    [InlineData("someone@example.com", "", "IDENTITY_CHECK_REQUIRED")]
+    [InlineData("someone@example.com", "Guess", "IDENTITY_CHECK_REQUIRED")]
+    public async Task AssistedActivation_RejectsMissingInputs(string email, string identityCheck, string code)
+    {
+        var (_, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/admin/legacy-members/{member.Id}/assisted-activation", token,
+            new AssistedActivationRequest(email, identityCheck));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(code, await response.Content.ReadAsStringAsync());
+    }
+}
