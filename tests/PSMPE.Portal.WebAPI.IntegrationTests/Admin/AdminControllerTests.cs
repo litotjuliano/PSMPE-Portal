@@ -899,4 +899,64 @@ public class AdminControllerTests : IClassFixture<CustomWebApplicationFactory>, 
         var claims = await _roleManager.GetClaimsAsync(managerRole);
         Assert.DoesNotContain(claims, c => c.Type == Permissions.ClaimType && c.Value == Permissions.Events.Manage);
     }
+
+    private async Task<ApplicationUser> CreateUnclaimedLegacyUserAsync()
+    {
+        var user = await CreateUserAsync(RoleNames.Member);
+        user.IsLegacyImport = true;
+        await _userManager.UpdateAsync(user);
+        return user;
+    }
+
+    [Fact]
+    public async Task ResendVerificationToAll_SkipsUnclaimedLegacyAccounts()
+    {
+        var legacy = await CreateUnclaimedLegacyUserAsync();
+        var normal = await CreateUserAsync(RoleNames.Member);
+        var sender = new TestSupport.RecordingEmailSender();
+        var controller = CreateController(sender, callerRoles: RoleNames.SuperAdmin);
+
+        await controller.ResendVerificationToAllUnverified(CancellationToken.None);
+
+        Assert.DoesNotContain(legacy.Email, sender.Recipients);
+        Assert.Contains(normal.Email, sender.Recipients);
+    }
+
+    [Fact]
+    public async Task ResendVerification_ToUnclaimedLegacyAccount_IsRefused()
+    {
+        var legacy = await CreateUnclaimedLegacyUserAsync();
+        var sender = new TestSupport.RecordingEmailSender();
+        var controller = CreateController(sender, callerRoles: RoleNames.SuperAdmin);
+
+        var result = await controller.ResendVerificationEmail(legacy.Id);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Contains("LEGACY_UNCLAIMED", System.Text.Json.JsonSerializer.Serialize(bad.Value));
+        Assert.Empty(sender.Recipients);
+    }
+
+    [Fact]
+    public async Task VerifyEmail_OnUnclaimedLegacyAccount_IsRefused()
+    {
+        var legacy = await CreateUnclaimedLegacyUserAsync();
+
+        var result = await _controller.VerifyEmail(legacy.Id);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.False((await _userManager.FindByIdAsync(legacy.Id.ToString()))!.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task ResendVerification_ToClaimedLegacyAccount_IsAllowed()
+    {
+        var legacy = await CreateUnclaimedLegacyUserAsync();
+        legacy.LegacyClaimedAt = DateTimeOffset.UtcNow;
+        await _userManager.UpdateAsync(legacy);
+        var sender = new TestSupport.RecordingEmailSender();
+
+        await CreateController(sender, callerRoles: RoleNames.SuperAdmin).ResendVerificationEmail(legacy.Id);
+
+        Assert.Contains(legacy.Email, sender.Recipients);
+    }
 }

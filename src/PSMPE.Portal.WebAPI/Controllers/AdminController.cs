@@ -487,6 +487,11 @@ public class AdminController(
             return NotFound();
         }
 
+        if (IsUnclaimedLegacy(user))
+        {
+            return LegacyUnclaimedResult();
+        }
+
         if (user.EmailConfirmed)
         {
             return BadRequest(new
@@ -530,7 +535,7 @@ public class AdminController(
     public async Task<ActionResult<BulkResendResultDto>> ResendVerificationToAllUnverified(CancellationToken cancellationToken)
     {
         var candidates = await userManager.Users
-            .Where(u => !u.EmailConfirmed && u.Email != null)
+            .Where(u => !u.EmailConfirmed && u.Email != null && !(u.IsLegacyImport && u.LegacyClaimedAt == null))
             .OrderBy(u => u.CreatedAt)
             .ToListAsync(cancellationToken);
 
@@ -611,6 +616,11 @@ public class AdminController(
         {
             logger.LogWarning("Rejected attempt by {CallerId} to manually verify Super Admin account {TargetId}.", CurrentUserId, user.Id);
             return Forbid();
+        }
+
+        if (IsUnclaimedLegacy(user))
+        {
+            return LegacyUnclaimedResult();
         }
 
         if (user.EmailConfirmed)
@@ -708,6 +718,14 @@ public class AdminController(
     /// API, not even by itself. Used to reject Update/Delete/AssignRole/RemoveRole on any target
     /// that holds Super Admin.
     /// </summary>
+    private static bool IsUnclaimedLegacy(ApplicationUser user) => user.IsLegacyImport && user.LegacyClaimedAt is null;
+
+    private BadRequestObjectResult LegacyUnclaimedResult() => BadRequest(new
+    {
+        message = "This is an unclaimed legacy member record. Use the legacy claim process instead.",
+        code = "LEGACY_UNCLAIMED",
+    });
+
     private Task<bool> IsSuperAdminAccountAsync(ApplicationUser target) =>
         userManager.IsInRoleAsync(target, RoleNames.SuperAdmin);
 }
