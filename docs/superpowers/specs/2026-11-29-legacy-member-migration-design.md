@@ -81,14 +81,14 @@ assisted activation → validity check.
 | `ChapterRaw` | as written |
 | `Status` | **staff-editable**; default `Expired`, `Deactivated` if deceased; may be set `Active` |
 | `RenewalDueDate` | **staff-editable**; required when `Status = Active` |
-| `Photo` | photo filename, if any |
-| `Keep` | `Y` on the chosen card when a PE number repeats (default: most complete) |
+| `Photo` | photo filename, if any; may list several files separated by "; " (the import uses the first) |
+| `Keep` | `Y` on the chosen card when a PE number repeats. When all versions of a PE number have the same name, the most complete one gets `Keep = Y`. When names differ, none does and the group waits for an admin (`DUP_ID` / `DUP_ID_NO_KEEP`). |
 | `SourceSheet`, `SourceRow` | traceability |
 | `Flags` | see below |
 
 ### Other tabs
 
-- **`Review`** — a read-only checklist of every row that had a blocking flag at extract time.
+- **`Review`** — a read-only checklist of every row that had a blocking flag at extract time: kept rows with a blocking flag, `DUP_ID` groups, and rows with no PE number (`MISSING_ID`).
   Admins make corrections on the `Members` row itself. The `Flags` column is informational only:
   the import tool recomputes every blocking check from the row's current values, so a corrected
   row imports even if its old flag text is still there.
@@ -109,20 +109,17 @@ assisted activation → validity check.
 | `MISSING_ID` — no MembershipNo | |
 | `ACTIVE_NO_DATE` — `Status = Active` without `RenewalDueDate` | |
 | `EXISTS_IN_PORTAL` — PE number or email already in the portal (set by the import tool's dry run) | |
+| `BAD_STATUS` — Status is not blank/Active/Expired/Deactivated | |
+| `DUP_ID_NO_KEEP` — PE number repeats and no version has `Keep = Y` | |
 
 **Confirmed records** (no blocking flag) import in Pass 1. **Questionable records** stay for admin
 review in the workbook and import in Pass 2 after correction.
 
 ## 5. Stage 2 — Import tool
 
-New console project **`src/PSMPE.Portal.LegacyImport`** referencing Infrastructure; uses the same
-connection string and file-storage configuration as the WebAPI.
-
-```
-dotnet run --project src/PSMPE.Portal.LegacyImport -- \
-  --file <clean.xlsx> --photos <dir> --batch <name> [--dry-run] [--mask-emails <test-inbox>]
-dotnet run --project src/PSMPE.Portal.LegacyImport -- --rollback <batch>
-```
+A `legacy-import` command mode on the WebAPI binary (`dotnet PSMPE.Portal.WebAPI.dll legacy-import ...`, or
+`docker compose run --rm backend legacy-import ...`), so it uses the same configuration, database and
+uploads volume as the running app. See `docs/legacy-import-runbook.md`.
 
 For each `Members` row with `Keep = Y` and no blocking flag — one transaction per row:
 
@@ -162,6 +159,9 @@ as Created / Skipped (reason) / Failed (error).
 | `Member` | `LegacyValidatedAt` | DateTimeOffset? | validity check done |
 | `Member` | `LegacyValidatedByUserId` | Guid? | who did it |
 | new `LegacyFollowUp` | `MemberId`, `At`, `ByUserId`, `Channel`, `Outcome`, `Note` | | contact history |
+
+**Delivered in Plan 1:** `IsLegacyImport`, `LegacyImportBatch`, `LegacyClaimedAt`, `LegacyFullName`, `LegacyMemberClass`, `LegacyNotes`.
+`MustChangePassword`, `LegacyValidatedAt`, `LegacyValidatedByUserId` and `LegacyFollowUp` arrive with Plans 2 and 3.
 
 `Channel`: Phone, SMS, Email, Chapter, WalkIn.
 `Outcome`: ClaimLinkSent, NoAnswer, WrongNumber, WillSelfClaim, ActivatedWithAssistance,
