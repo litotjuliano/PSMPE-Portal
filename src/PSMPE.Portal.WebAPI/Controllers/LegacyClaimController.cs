@@ -50,7 +50,7 @@ public class LegacyClaimController(
         if (!emailSendThrottle.TryRecordSend(user.Email!))
         {
             await auditLog.RecordAsync("auth.email_throttle.blocked", user.Id, actorIp: null, targetType: null, targetId: null,
-                JsonSerializer.Serialize(new { email = user.Email }), cancellationToken);
+                metadata: null, cancellationToken);
             return Ok(new LegacyClaimRequestResponse(GenericMessage));
         }
 
@@ -97,25 +97,21 @@ public class LegacyClaimController(
             return BadRequest(new { message = InvalidLinkMessage });
         }
 
-        // AddPasswordAsync runs the password validators and rotates the security stamp, which
-        // invalidates this (and any other) claim link.
-        var added = await userManager.AddPasswordAsync(user, request.NewPassword);
-        if (!added.Succeeded)
-        {
-            return ValidationProblem(new ValidationProblemDetails(
-                added.Errors.ToDictionary(e => e.Code, e => new[] { e.Description })));
-        }
-
+        // Set everything on the tracked user first: AddPasswordAsync validates the password, and only
+        // on success persists the user in a single update (password hash + these fields + a rotated
+        // security stamp, which invalidates this and any other claim link). A weak password saves nothing.
         var now = DateTimeOffset.UtcNow;
         user.EmailConfirmed = true;
         user.DataPrivacyConsentAt = now;
         user.DataPrivacyConsentVersion = DataPrivacyConsent.CurrentVersion;
         user.LegacyClaimedAt = now;
-        var updated = await userManager.UpdateAsync(user);
-        if (!updated.Succeeded)
+        user.AccessFailedCount = 0;
+        user.LockoutEnd = null;
+        var added = await userManager.AddPasswordAsync(user, request.NewPassword);
+        if (!added.Succeeded)
         {
             return ValidationProblem(new ValidationProblemDetails(
-                updated.Errors.ToDictionary(e => e.Code, e => new[] { e.Description })));
+                added.Errors.ToDictionary(e => e.Code, e => new[] { e.Description })));
         }
 
         await auditLog.RecordAsync("legacy.claimed", user.Id, actorIp: null, "User", user.Id,

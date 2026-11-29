@@ -168,6 +168,12 @@ public class LegacyClaimControllerTests : IClassFixture<CustomWebApplicationFact
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("PasswordTooShort", await response.Content.ReadAsStringAsync());
+
+        using var scope = _factory.Services.CreateScope();
+        var reloaded = await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByIdAsync(user.Id.ToString());
+        Assert.Null(reloaded!.LegacyClaimedAt);
+        Assert.False(reloaded.EmailConfirmed);
+        Assert.False(await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().HasPasswordAsync(reloaded));
     }
 
     [Fact]
@@ -185,5 +191,29 @@ public class LegacyClaimControllerTests : IClassFixture<CustomWebApplicationFact
             new CompleteLegacyClaimRequest(user.Id, resetToken, "Password123!", DataPrivacyConsent: true));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Complete_ClearsFailedLoginCountAndLockout()
+    {
+        var (user, _) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var stored = (await users.FindByIdAsync(user.Id.ToString()))!;
+            stored.AccessFailedCount = 3;
+            stored.LockoutEnd = DateTimeOffset.UtcNow.AddHours(1);
+            Assert.True((await users.UpdateAsync(stored)).Succeeded);
+        }
+
+        var (userId, token) = await RequestLinkAsync(user.Email!);
+        var response = await _client.PostAsJsonFromNewClientIpAsync("/api/auth/legacy-claim/complete",
+            new CompleteLegacyClaimRequest(userId, token, "Password123!", DataPrivacyConsent: true));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var verify = _factory.Services.CreateScope();
+        var reloaded = await verify.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByIdAsync(user.Id.ToString());
+        Assert.Equal(0, reloaded!.AccessFailedCount);
+        Assert.Null(reloaded.LockoutEnd);
     }
 }
