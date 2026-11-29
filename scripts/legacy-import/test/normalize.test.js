@@ -18,3 +18,21 @@ test('parseIdCell: blank or junk', () => {
   assert.deepEqual(n.parseIdCell(''), { membershipNo: '', joinedOn: '' });
   assert.deepEqual(n.parseIdCell('N/A'), { membershipNo: '', joinedOn: '' });
 });
+
+test('normalizeEmail: lowercases and trims', () => {
+  assert.deepEqual(n.normalizeEmail('  Juan.DelaCruz@Yahoo.com '), { asListed: 'Juan.DelaCruz@Yahoo.com', email: 'juan.delacruz@yahoo.com' });
+});
+
+test('normalizeEmail: repairs hyperlink-style values', () => {
+  assert.equal(n.normalizeEmail('http://www.someone_x@yahoo.com/').email, 'someone_x@yahoo.com');
+  assert.equal(n.normalizeEmail('mailto:a.b@gmail.com').email, 'a.b@gmail.com');
+});
+
+test('normalizeEmail: takes the first of several', () => {
+  assert.equal(n.normalizeEmail('first@gmail.com / second@yahoo.com').email, 'first@gmail.com');
+});
+
+test('normalizeEmail: invalid stays empty but keeps asListed', () => {
+  assert.deepEqual(n.normalizeEmail('juan at yahoo'), { asListed: 'juan at yahoo', email: '' });
+  assert.deepEqual(n.normalizeEmail(''), { asListed: '', email: '' });
+});

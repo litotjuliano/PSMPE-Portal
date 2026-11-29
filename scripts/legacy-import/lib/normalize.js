@@ -26,4 +26,17 @@ function parseIdCell(raw) {
   return { membershipNo, joinedOn };
 }
 
-module.exports = { isoDate, expandYear, parseIdCell };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeEmail(raw) {
+  const asListed = String(raw ?? '').trim();
+  let s = asListed
+    .replace(/^mailto:/i, '')
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/+$/, '');
+  s = (s.split(/[\s/;,]+/).find((t) => t.includes('@')) || '').toLowerCase();
+  return { asListed, email: EMAIL_RE.test(s) ? s : '' };
+}
+
+module.exports = { isoDate, expandYear, parseIdCell, normalizeEmail };
