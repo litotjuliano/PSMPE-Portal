@@ -185,6 +185,16 @@ namespace PSMPE.Portal.Infrastructure.Persistence.Migrations
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsLegacyImport")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LegacyClaimedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LegacyImportBatch")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("boolean");
 
@@ -222,6 +232,8 @@ namespace PSMPE.Portal.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("LegacyImportBatch");
 
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
@@ -778,6 +790,18 @@ namespace PSMPE.Portal.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<string>("LegacyFullName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("LegacyMemberClass")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("LegacyNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<string>("MailingBarangay")
                         .HasMaxLength(128)

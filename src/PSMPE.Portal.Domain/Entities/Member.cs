@@ -158,4 +158,14 @@ public class Member : BaseEntity
     /// autosave) - drafts are invisible to admins entirely, not just unapproved.
     /// </summary>
     public DateTimeOffset? SubmittedAt { get; set; }
+
+    /// <summary>The name exactly as printed in the legacy directory, kept permanently so staff can
+    /// compare it with the split FirstName/MiddleName/LastName. Null for non-legacy members.</summary>
+    public string? LegacyFullName { get; set; }
+
+    /// <summary>Legacy membership class from the directory (Full, Associate, Affiliate, Special, Student, Member).</summary>
+    public string? LegacyMemberClass { get; set; }
+
+    /// <summary>Directory data with no structured home: other licenses, office phone, fax, name notes, deceased date.</summary>
+    public string? LegacyNotes { get; set; }
 }

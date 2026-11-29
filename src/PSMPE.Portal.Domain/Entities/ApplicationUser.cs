@@ -30,4 +30,15 @@ public class ApplicationUser : IdentityUser<Guid>
     /// account predates this column). It records a send, not a delivery.
     /// </summary>
     public DateTimeOffset? VerificationEmailLastSentAt { get; set; }
+
+    /// <summary>Created by the legacy directory import (see docs/superpowers/specs/2026-11-29-legacy-member-migration-design.md),
+    /// not by registration. Such an account starts with no password and an unconfirmed email.</summary>
+    public bool IsLegacyImport { get; set; }
+
+    /// <summary>The --batch name of the import run that created this account; scopes --rollback.</summary>
+    public string? LegacyImportBatch { get; set; }
+
+    /// <summary>When the legacy member (or staff on their behalf) activated the account. Null = unclaimed:
+    /// nothing may email the account except the legacy claim flow.</summary>
+    public DateTimeOffset? LegacyClaimedAt { get; set; }
 }

@@ -31,6 +31,9 @@ public class MemberConfiguration : IEntityTypeConfiguration<Member>
         builder.Property(m => m.PrcIdVerified).IsRequired();
         builder.Property(m => m.PendingPrcLicenseNo).HasMaxLength(64);
         builder.Property(m => m.PrcVerificationRejectedReason).HasMaxLength(512);
+        builder.Property(m => m.LegacyFullName).HasMaxLength(256);
+        builder.Property(m => m.LegacyMemberClass).HasMaxLength(32);
+        builder.Property(m => m.LegacyNotes).HasMaxLength(2000);
 
         // Residence address - replaces the old single free-text Address field.
         builder.Property(m => m.HouseNo).HasMaxLength(32);
