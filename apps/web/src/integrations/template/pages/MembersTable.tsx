@@ -5,6 +5,7 @@ import type { GetMembersParams } from '../../../core/api/endpoints/memberApi'
 import { uploadApi } from '../../../core/api/endpoints/uploadApi'
 import type { Member } from '../../../core/types/member'
 import { MembershipStatus, type MembershipStatusValue } from '../../../core/types/member'
+import { LegacyFilterOptions, type LegacyFilterValue } from '../../../core/types/legacy'
 import { ConfirmationModal } from '../components/shared/ConfirmationModal'
 import { FilePreviewModal } from '../components/shared/FilePreviewModal'
 import { StandardButton } from '../components/shared/StandardButton'
@@ -30,6 +31,8 @@ interface MembersTableProps {
   onSearchInputChange?: (value: string) => void
   statusFilter?: MembershipStatusValue | null
   onStatusFilterChange?: (status: MembershipStatusValue | null) => void
+  legacyFilter?: LegacyFilterValue | null
+  onLegacyFilterChange?: (value: LegacyFilterValue | null) => void
   sortBy: SortableColumn
   sortDir: 'asc' | 'desc'
   onSortChange: (column: SortableColumn) => void
@@ -109,6 +112,8 @@ export const MembersTable = ({
   onSearchInputChange,
   statusFilter,
   onStatusFilterChange,
+  legacyFilter,
+  onLegacyFilterChange,
   sortBy,
   sortDir,
   onSortChange,
@@ -163,6 +168,19 @@ export const MembersTable = ({
             <option value={MembershipStatus.Expired}>Expired</option>
             <option value={MembershipStatus.Deactivated}>Deactivated</option>
           </select>
+          {onLegacyFilterChange && (
+            <select
+              aria-label="Legacy records"
+              className="form-input w-auto"
+              value={legacyFilter ?? ''}
+              onChange={(e) => onLegacyFilterChange(e.target.value === '' ? null : (e.target.value as LegacyFilterValue))}
+            >
+              <option value="">All members</option>
+              {LegacyFilterOptions.map((o) => (
+                <option key={o.value} value={o.value}>{o.label}</option>
+              ))}
+            </select>
+          )}
         </div>
       )}
 
@@ -217,6 +235,11 @@ export const MembersTable = ({
                         </div>
                         <Link to={`/members/${member.id}`} className="font-semibold hover:text-primary">
                           {member.firstName} {member.lastName}
+                          {member.isLegacyImport && (
+                            <span className={`ms-2 py-0.5 px-2 text-[11px] font-medium rounded ${member.isLegacyClaimed ? 'bg-default-100 text-default-600' : 'bg-warning/10 text-warning'}`}>
+                              {member.isLegacyClaimed ? 'Legacy' : 'Legacy – not activated'}
+                            </span>
+                          )}
                         </Link>
                       </td>
                       <td className="py-3 px-3.5">

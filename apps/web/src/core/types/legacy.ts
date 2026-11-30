@@ -46,3 +46,13 @@ export const IdentityChecks = [
   { value: 'VideoCall', label: 'Video call' },
   { value: 'WalkIn', label: 'Walk-in' },
 ] as const
+
+/** Must match LegacyAccountFilter on the server. Omit for "everyone". */
+export type LegacyFilterValue = 'Unclaimed' | 'Claimed' | 'Any' | 'None'
+
+export const LegacyFilterOptions: { value: LegacyFilterValue; label: string }[] = [
+  { value: 'Unclaimed', label: 'Legacy – not activated' },
+  { value: 'Claimed', label: 'Legacy – activated' },
+  { value: 'Any', label: 'All legacy records' },
+  { value: 'None', label: 'Exclude legacy records' },
+]

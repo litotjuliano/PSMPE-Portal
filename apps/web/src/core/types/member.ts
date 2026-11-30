@@ -55,6 +55,8 @@ export type EmploymentStatusValue = (typeof EmploymentStatuses)[keyof typeof Emp
 
 export interface Member {
   id: string
+  isLegacyImport: boolean
+  isLegacyClaimed: boolean
   userId: string
   email: string
   firstName: string

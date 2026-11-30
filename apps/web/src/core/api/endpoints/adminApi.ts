@@ -1,3 +1,4 @@
+import type { LegacyFilterValue } from '../../types/legacy'
 import { apiClient } from '../apiClient'
 import type { Role } from '../../types/auth'
 
@@ -8,6 +9,8 @@ export interface UserSummary {
   roles: Role[]
   createdAt: string
   emailConfirmed: boolean
+  isLegacyImport: boolean
+  isLegacyClaimed: boolean
   /** Null for accounts that never went through public sign-up (seeded, admin-created) — "no
    *  consent on record", not "refused". */
   dataPrivacyConsentAt: string | null
@@ -49,6 +52,7 @@ export interface GetUsersParams {
   search?: string
   /** Union of every role listed - a user matching any one of them is included. */
   roles?: Role[]
+  legacy?: LegacyFilterValue
 }
 
 export interface CreateUserRequest {

@@ -5,6 +5,7 @@ import { adminApi, type GetUsersParams, type UserSummary } from '../api/endpoint
 import { AdminUsersTable, PageBreadcrumb, PageMeta, Toast, type ToastStatus } from '../../integrations/template'
 import { useAuth } from '../auth/useAuth'
 import { Roles, type Role } from '../types/auth'
+import type { LegacyFilterValue } from '../types/legacy'
 
 const PAGE_SIZE = 20
 
@@ -32,6 +33,7 @@ export function AdminUsersPage() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<Role[]>([])
+  const [legacyFilter, setLegacyFilter] = useState<LegacyFilterValue | null>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -49,6 +51,7 @@ export function AdminUsersPage() {
       sortDir,
       ...(search ? { search } : {}),
       ...(roleFilter.length > 0 ? { roles: roleFilter } : {}),
+      ...(legacyFilter ? { legacy: legacyFilter } : {}),
     })
 
   /** Refetch for the current filters, used after a mutation. */
@@ -92,7 +95,7 @@ export function AdminUsersPage() {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, sortBy, sortDir, search, roleFilter])
+  }, [page, sortBy, sortDir, search, roleFilter, legacyFilter])
 
   const handleToggleRole = (userId: string, role: Role, hasRole: boolean) => {
     const request = hasRole ? adminApi.removeRole(userId, role) : adminApi.assignRole(userId, role)
@@ -186,6 +189,11 @@ export function AdminUsersPage() {
     setPage(1)
   }
 
+  const handleLegacyFilterChange = (value: LegacyFilterValue | null) => {
+    setLegacyFilter(value)
+    setPage(1)
+  }
+
   return (
     <>
       <PageMeta title="Users" />
@@ -206,6 +214,8 @@ export function AdminUsersPage() {
             onSearchInputChange={setSearchInput}
             roleFilter={roleFilter}
             onRoleFilterToggle={handleRoleFilterToggle}
+            legacyFilter={legacyFilter}
+            onLegacyFilterChange={handleLegacyFilterChange}
             canSendPasswordReset={canManageUsers}
             onSendPasswordReset={handleSendPasswordReset}
             onResendVerificationEmail={handleResendVerificationEmail}

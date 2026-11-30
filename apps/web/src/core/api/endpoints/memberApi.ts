@@ -1,3 +1,4 @@
+import type { LegacyFilterValue } from '../../types/legacy'
 import { apiClient } from '../apiClient'
 import type { PagedResult } from './adminApi'
 import type { Member, MembershipStatusValue } from '../../types/member'
@@ -11,6 +12,7 @@ export interface GetMembersParams {
   /** Applications with no ApprovedAt yet - distinct from status, since an approved
    *  application can still be Status.Pending (approved-but-unpaid). */
   pendingApprovalOnly?: boolean
+  legacy?: LegacyFilterValue
   /** Members with a proposed PRC License No. change awaiting a decision, or whose current
    *  PRC License No. has never been reviewed at all. */
   pendingPrcVerificationOnly?: boolean
