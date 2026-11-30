@@ -12,16 +12,18 @@ export function ClaimMembershipPage() {
   const [submitting, setSubmitting] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [devLink, setDevLink] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     setSubmitting(true)
+    setError(null)
     try {
       const response = await legacyClaimApi.requestClaim(email)
       setMessage(response.message)
       setDevLink(response.devClaimLink ?? null)
     } catch (err) {
-      setMessage(
+      setError(
         (isAxiosError(err) && (err.response?.data as { message?: string } | undefined)?.message) ||
           'Could not process your request right now. Please try again in a moment.',
       )
@@ -46,8 +48,8 @@ export function ClaimMembershipPage() {
               </p>
             )}
             <p className="text-sm text-default-500 mb-4">
-              No email arrived, or you no longer use that address? Contact your chapter or the PSMPE office — staff can
-              activate your account for you.
+              If nothing arrives within an hour, check your spam folder or contact your chapter or the PSMPE office.
+              No email arrived, or you no longer use that address? Staff can activate your account for you.
             </p>
             <p className="text-center text-sm text-default-500">
               <Link to="/login" className="font-semibold text-primary">
@@ -74,6 +76,11 @@ export function ClaimMembershipPage() {
               No email on file, or it no longer works? Contact your chapter or the PSMPE office — staff can activate your
               account for you.
             </p>
+            {error && (
+              <p role="alert" className="text-sm text-danger mt-4">
+                {error}
+              </p>
+            )}
             <div className="flex justify-between items-center mt-8">
               <Link to="/login" className="inline-flex justify-center items-center gap-1 text-primary hover:text-primary/80 font-semibold">
                 <LuChevronLeft className="size-4" aria-hidden="true" /> Back to sign in

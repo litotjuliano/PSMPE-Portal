@@ -293,7 +293,7 @@ export function MemberFormPage() {
           <p className="text-sm text-default-500">Loading…</p>
         ) : (
           <>
-            {!isNew && id && <LegacyAccountPanel memberId={id} canManage={canEdit} />}
+            {!isNew && id && <LegacyAccountPanel key={id} memberId={id} canManage={canEdit} />}
             <MemberFormCard
               isNew={isNew}
               memberId={id}

@@ -29,11 +29,15 @@ export function LegacyAccountPanel({ memberId, canManage }: Props) {
     legacyMembersApi.getAccount(memberId).then((a) => {
       setAccount(a)
       setActivateEmail(a.hasPlaceholderEmail ? '' : a.email)
-    }).catch(() => setAccount(null))
+    }).catch(() => {
+      // Keep whatever was loaded before: a failed refresh must not hide the panel (or a temporary password).
+      setAccount((previous) => previous)
+    })
   }, [memberId])
 
   useEffect(load, [load])
 
+  // A first-load failure leaves account null, which renders nothing; later failures keep the old value.
   if (!account?.isLegacy) return null
 
   const canAct = canManage && !account.isClaimed && account.memberStatus !== 'Deactivated'
@@ -75,7 +79,7 @@ export function LegacyAccountPanel({ memberId, canManage }: Props) {
         <span className={`text-xs font-semibold ${account.isClaimed ? 'text-success' : 'text-warning'}`}>
           {account.isClaimed
             ? `Activated ${account.claimedAt ? new Date(account.claimedAt).toLocaleDateString() : ''}`
-            : account.memberStatus === 'Deactivated' ? 'Deactivated (deceased)' : 'Not yet activated'}
+            : account.memberStatus === 'Deactivated' ? 'Deactivated' : 'Not yet activated'}
         </span>
       </div>
       <div className="card-body grid grid-cols-1 gap-3 text-sm">
@@ -89,9 +93,9 @@ export function LegacyAccountPanel({ memberId, canManage }: Props) {
             <div className="border-t border-default-200 pt-3">
               <p className="font-semibold mb-2">Send an activation link</p>
               <div className="flex flex-col md:flex-row gap-2">
-                <input className="form-input flex-1" type="email" value={linkEmail} onChange={(e) => setLinkEmail(e.target.value)}
+                <input id="legacy-link-email" aria-label="Email to send the activation link to" className="form-input flex-1" type="email" value={linkEmail} onChange={(e) => setLinkEmail(e.target.value)}
                   placeholder={account.hasPlaceholderEmail ? 'Member\'s current email (required)' : 'Leave blank to use the email above, or enter a new one'} />
-                <button type="button" className="btn bg-primary text-white" disabled={busy} onClick={sendLink}>Send link</button>
+                <button type="button" className="btn bg-primary text-white" disabled={busy || (account.hasPlaceholderEmail && !linkEmail.trim())} onClick={sendLink}>Send link</button>
               </div>
             </div>
 
@@ -99,9 +103,9 @@ export function LegacyAccountPanel({ memberId, canManage }: Props) {
               <p className="font-semibold mb-1">Activate for the member</p>
               <p className="text-default-500 mb-2">For members who can't use the link themselves. They get a temporary password and must change it at first sign-in.</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                <input className="form-input" type="email" value={activateEmail} onChange={(e) => setActivateEmail(e.target.value)}
+                <input id="legacy-activate-email" aria-label="Email they will sign in with" className="form-input" type="email" value={activateEmail} onChange={(e) => setActivateEmail(e.target.value)}
                   placeholder="Email they will sign in with" />
-                <select className="form-input" value={identityCheck} onChange={(e) => setIdentityCheck(e.target.value)}>
+                <select id="legacy-identity-check" aria-label="How the member's identity was confirmed" className="form-input" value={identityCheck} onChange={(e) => setIdentityCheck(e.target.value)}>
                   <option value="">How did you confirm their identity?</option>
                   {IdentityChecks.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                 </select>
@@ -123,7 +127,7 @@ export function LegacyAccountPanel({ memberId, canManage }: Props) {
             <p className="text-default-500 mt-1">They must change it the first time they sign in. It won't be shown again.</p>
           </div>
         )}
-        {message && <p className="text-default-600 break-all">{message}</p>}
+        {message && <p role="status" className="text-default-600 break-all">{message}</p>}
       </div>
     </div>
   )

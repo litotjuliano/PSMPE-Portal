@@ -23,7 +23,11 @@ export function ClaimAccountSetupPage() {
   const navigate = useNavigate()
 
   const [preview, setPreview] = useState<LegacyClaimPreview | null>(null)
-  const [linkError, setLinkError] = useState<string | null>(null)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const linkError =
+    !userId || !token
+      ? 'This activation link is incomplete. Please open the link from your email again.'
+      : previewError
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [consent, setConsent] = useState(false)
@@ -31,14 +35,19 @@ export function ClaimAccountSetupPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!userId || !token) {
-      setLinkError('This activation link is incomplete. Please open the link from your email again.')
-      return
-    }
+    if (!userId || !token) return
+    let cancelled = false
     legacyClaimApi
       .preview(userId, token)
-      .then(setPreview)
-      .catch((err) => setLinkError(errorText(err, 'This activation link is invalid or has expired.')))
+      .then((result) => {
+        if (!cancelled) setPreview(result)
+      })
+      .catch((err) => {
+        if (!cancelled) setPreviewError(errorText(err, 'This activation link is invalid or has expired.'))
+      })
+    return () => {
+      cancelled = true
+    }
   }, [userId, token])
 
   const handleSubmit = async (event: FormEvent) => {

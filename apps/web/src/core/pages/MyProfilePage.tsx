@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { memberApi } from '../api/endpoints/memberApi'
 import { uploadApi } from '../api/endpoints/uploadApi'
 import { useAuth } from '../auth/useAuth'
@@ -418,7 +418,14 @@ export function MyProfilePage() {
   const hasNoMembershipProfile = existing === null
 
   const location = useLocation()
-  const justClaimed = Boolean((location.state as { justClaimed?: boolean } | null)?.justClaimed)
+  const navigate = useNavigate()
+  // Copied into local state so the banner survives clearing the history state below.
+  const [justClaimed] = useState(() => Boolean((location.state as { justClaimed?: boolean } | null)?.justClaimed))
+  useEffect(() => {
+    if ((location.state as { justClaimed?: boolean } | null)?.justClaimed) {
+      navigate(location.pathname, { replace: true, state: null })
+    }
+  }, [location.pathname, location.state, navigate])
 
   // Blank while loading, so the heading doesn't flash a name-less title and then reflow.
   const displayedName = loading ? '' : completeName(existing, user?.displayName ?? '')
