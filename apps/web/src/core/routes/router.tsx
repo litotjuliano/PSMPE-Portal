@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { AppShell, DashboardPage, LoginPage } from '../../integrations/template'
 import { ProtectedRoute } from '../auth/ProtectedRoute'
 import { DataPrivacyConsentGate } from '../auth/DataPrivacyConsentGate'
+import { MustChangePasswordGate } from '../auth/MustChangePasswordGate'
 import { ExpiredMembershipGate } from '../auth/ExpiredMembershipGate'
 import { ContentListPage } from '../pages/ContentListPage'
 import { ContentEditPage } from '../pages/ContentEditPage'
@@ -39,57 +40,63 @@ export const router = createBrowserRouter([
     element: <ProtectedRoute />,
     children: [
       {
-        // Wraps every authenticated page once. Sits outside AppShell so the prompt isn't
-        // re-mounted by the nested admin ProtectedRoutes on each navigation.
-        element: <DataPrivacyConsentGate />,
+        // Before consent: a member holding a temporary password must replace it first.
+        element: <MustChangePasswordGate />,
         children: [
           {
-            // Consent resolves first, then membership-access state is resolved and exposed via
-            // useMembershipAccess - it doesn't redirect or hide pages, see ExpiredMembershipGate.
-            element: <ExpiredMembershipGate />,
+            // Wraps every authenticated page once. Sits outside AppShell so the prompt isn't
+            // re-mounted by the nested admin ProtectedRoutes on each navigation.
+            element: <DataPrivacyConsentGate />,
             children: [
               {
-                element: <AppShell />,
+                // Consent resolves first, then membership-access state is resolved and exposed via
+                // useMembershipAccess - it doesn't redirect or hide pages, see ExpiredMembershipGate.
+                element: <ExpiredMembershipGate />,
                 children: [
-                  { path: '/', element: <DashboardPage /> },
                   {
-                    element: <ProtectedRoute requiredPermissions={ContentPermissions} />,
+                    element: <AppShell />,
                     children: [
-                      { path: '/content', element: <ContentListPage /> },
-                      { path: '/content/:id', element: <ContentEditPage /> },
-                    ],
-                  },
-                  { path: '/profile', element: <MyProfilePage /> },
-                  { path: '/events', element: <EventsPage /> },
-                  { path: '/my-cpd', element: <MyCpdPage /> },
-                  {
-                    element: <ProtectedRoute requiredRoles={[Roles.Admin, Roles.SuperAdmin]} />,
-                    children: [
-                      { path: '/admin/users', element: <AdminUsersPage /> },
-                      { path: '/admin/users/:id', element: <AdminUserFormPage /> },
-                      { path: '/admin/roles', element: <AdminRolesPage /> },
-                    ],
-                  },
-                  {
-                    element: <ProtectedRoute requiredRoles={[Roles.Admin, Roles.SuperAdmin, Roles.Approval]} />,
-                    children: [
-                      { path: '/members', element: <MembersPage /> },
-                      { path: '/members/:id', element: <MemberFormPage /> },
-                      { path: '/events/:id/roster', element: <EventRosterPage /> },
-                      // Both queues folded into MembersPage's tabs. Kept as redirects rather than
-                      // deleted so bookmarks and any older in-app link still land somewhere useful.
-                      { path: '/membership-approvals', element: <Navigate to="/members?queue=approval" replace /> },
-                      { path: '/prc-verifications', element: <Navigate to="/members?queue=rmp" replace /> },
-                      { path: '/membership-fees', element: <MembershipFeesPage /> },
-                      { path: '/notifications', element: <NotificationsPage /> },
-                    ],
-                  },
-                  {
-                    element: <ProtectedRoute requiredRoles={[Roles.SuperAdmin]} />,
-                    children: [
-                      { path: '/admin/system-logs', element: <SystemLogsPage /> },
-                      { path: '/admin/locations', element: <AdminLocationsPage /> },
-                      { path: '/admin/chapters', element: <AdminChaptersPage /> },
+                      { path: '/', element: <DashboardPage /> },
+                      {
+                        element: <ProtectedRoute requiredPermissions={ContentPermissions} />,
+                        children: [
+                          { path: '/content', element: <ContentListPage /> },
+                          { path: '/content/:id', element: <ContentEditPage /> },
+                        ],
+                      },
+                      { path: '/profile', element: <MyProfilePage /> },
+                      { path: '/events', element: <EventsPage /> },
+                      { path: '/my-cpd', element: <MyCpdPage /> },
+                      {
+                        element: <ProtectedRoute requiredRoles={[Roles.Admin, Roles.SuperAdmin]} />,
+                        children: [
+                          { path: '/admin/users', element: <AdminUsersPage /> },
+                          { path: '/admin/users/:id', element: <AdminUserFormPage /> },
+                          { path: '/admin/roles', element: <AdminRolesPage /> },
+                        ],
+                      },
+                      {
+                        element: <ProtectedRoute requiredRoles={[Roles.Admin, Roles.SuperAdmin, Roles.Approval]} />,
+                        children: [
+                          { path: '/members', element: <MembersPage /> },
+                          { path: '/members/:id', element: <MemberFormPage /> },
+                          { path: '/events/:id/roster', element: <EventRosterPage /> },
+                          // Both queues folded into MembersPage's tabs. Kept as redirects rather than
+                          // deleted so bookmarks and any older in-app link still land somewhere useful.
+                          { path: '/membership-approvals', element: <Navigate to="/members?queue=approval" replace /> },
+                          { path: '/prc-verifications', element: <Navigate to="/members?queue=rmp" replace /> },
+                          { path: '/membership-fees', element: <MembershipFeesPage /> },
+                          { path: '/notifications', element: <NotificationsPage /> },
+                        ],
+                      },
+                      {
+                        element: <ProtectedRoute requiredRoles={[Roles.SuperAdmin]} />,
+                        children: [
+                          { path: '/admin/system-logs', element: <SystemLogsPage /> },
+                          { path: '/admin/locations', element: <AdminLocationsPage /> },
+                          { path: '/admin/chapters', element: <AdminChaptersPage /> },
+                        ],
+                      },
                     ],
                   },
                 ],
