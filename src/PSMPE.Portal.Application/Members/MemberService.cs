@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using PSMPE.Portal.Application.LegacyImport;
 using PSMPE.Portal.Application.Common.Caching;
 using PSMPE.Portal.Application.Common.Configuration;
 using PSMPE.Portal.Application.Common.Interfaces;
@@ -91,12 +92,13 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
         m.EmploymentStatus, m.Company, m.Position, m.BusinessAddress, m.YearsOfPractice, m.Specialization, m.Skills,
         m.MemberType,
         m.Status, m.RenewalDueDate, m.HasPortalAccess, m.NationalDuesReferenceNo, m.ApprovedAt, m.SubmittedAt,
-        ComputeIsInGracePeriod(m, gracePeriodDays), ComputeIsExpired(m, gracePeriodDays), m.CreatedAt, m.UpdatedAt);
+        ComputeIsInGracePeriod(m, gracePeriodDays), ComputeIsExpired(m, gracePeriodDays), m.CreatedAt, m.UpdatedAt,
+        m.User.IsLegacyImport, m.User.LegacyClaimedAt is not null);
 
     public async Task<PagedResult<MemberDto>> GetAllAsync(
         int page, int pageSize, string sortBy, string sortDir, MembershipStatus? status,
         bool? pendingApprovalOnly = null, bool? pendingPrcVerificationOnly = null, string? search = null,
-        IReadOnlyCollection<Guid>? excludeUserIds = null, CancellationToken cancellationToken = default)
+        IReadOnlyCollection<Guid>? excludeUserIds = null, LegacyAccountFilter? legacy = null, CancellationToken cancellationToken = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -143,6 +145,8 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
                 || (m.MembershipNo != null && m.MembershipNo.ToLower().Contains(normalizedSearch))
                 || (m.User.Email != null && m.User.Email.ToLower().Contains(normalizedSearch)));
         }
+
+        query = query.WhereLegacy(legacy);
 
         var descending = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
         query = sortBy.ToLowerInvariant() switch

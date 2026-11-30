@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using PSMPE.Portal.Application.LegacyImport;
 using PSMPE.Portal.Application.Common.Interfaces;
 using PSMPE.Portal.Application.Common.Models;
 using PSMPE.Portal.Application.Events;
@@ -34,11 +35,12 @@ public class MembersController(
     public async Task<ActionResult<PagedResult<MemberDto>>> GetAll(
         int page = 1, int pageSize = 20, string sortBy = "lastName", string sortDir = "asc",
         MembershipStatus? status = null, bool? pendingApprovalOnly = null, bool? pendingPrcVerificationOnly = null,
-        string? search = null, CancellationToken cancellationToken = default)
+        string? search = null, LegacyAccountFilter? legacy = null, CancellationToken cancellationToken = default)
     {
         var excludeUserIds = await GetSystemAccountUserIdsAsync();
         return Ok(await memberService.GetAllAsync(
-            page, pageSize, sortBy, sortDir, status, pendingApprovalOnly, pendingPrcVerificationOnly, search, excludeUserIds, cancellationToken));
+            page, pageSize, sortBy, sortDir, status, pendingApprovalOnly, pendingPrcVerificationOnly, search, excludeUserIds,
+            legacy: legacy, cancellationToken: cancellationToken));
     }
 
     [HttpGet("stats")]

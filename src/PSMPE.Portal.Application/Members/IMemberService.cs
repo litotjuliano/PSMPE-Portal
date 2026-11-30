@@ -1,3 +1,4 @@
+using PSMPE.Portal.Application.LegacyImport;
 using PSMPE.Portal.Application.Common.Models;
 using PSMPE.Portal.Application.Members.Dtos;
 using PSMPE.Portal.Domain.Enums;
@@ -9,7 +10,7 @@ public interface IMemberService
     Task<PagedResult<MemberDto>> GetAllAsync(
         int page, int pageSize, string sortBy, string sortDir, MembershipStatus? status,
         bool? pendingApprovalOnly = null, bool? pendingPrcVerificationOnly = null, string? search = null,
-        IReadOnlyCollection<Guid>? excludeUserIds = null, CancellationToken cancellationToken = default);
+        IReadOnlyCollection<Guid>? excludeUserIds = null, LegacyAccountFilter? legacy = null, CancellationToken cancellationToken = default);
     /// <summary>Aggregated counts/trends for the admin dashboard - reuses GetAllAsync's own
     /// submitted/exclude-user-ids filtering, so these numbers always agree with what GetAllAsync's
     /// list would show.</summary>

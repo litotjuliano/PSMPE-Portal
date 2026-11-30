@@ -74,7 +74,9 @@ public record MemberDto(
     /// ticks. See MemberService.ComputeIsExpired.</summary>
     bool IsExpired,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt);
+    DateTimeOffset? UpdatedAt,
+    bool IsLegacyImport = false,
+    bool IsLegacyClaimed = false);
 
 /// <summary>
 /// Admin-only: creates a Member profile for an existing user. MembershipNo is optional - PSMPE

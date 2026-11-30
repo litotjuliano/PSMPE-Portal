@@ -52,7 +52,9 @@ public class AdminController(
         bool EmailConfirmed,
         DateTimeOffset? DataPrivacyConsentAt = null,
         string? DataPrivacyConsentVersion = null,
-        DateTimeOffset? VerificationEmailLastSentAt = null);
+        DateTimeOffset? VerificationEmailLastSentAt = null,
+        bool IsLegacyImport = false,
+        bool IsLegacyClaimed = false);
 
     public record AssignRoleRequest(string Role);
 
@@ -83,6 +85,7 @@ public class AdminController(
         string sortDir = "asc",
         string? search = null,
         [FromQuery] IReadOnlyCollection<string>? roles = null,
+        LegacyAccountFilter? legacy = null,
         CancellationToken cancellationToken = default)
     {
         page = Math.Max(page, 1);
@@ -108,6 +111,8 @@ public class AdminController(
                 u.DisplayName.ToLower().Contains(normalizedSearch)
                 || (u.Email != null && u.Email.ToLower().Contains(normalizedSearch)));
         }
+
+        query = query.WhereLegacy(legacy);
 
         if (roles is { Count: > 0 })
         {
@@ -159,7 +164,8 @@ public class AdminController(
         {
             var userRoles = await userManager.GetRolesAsync(user);
             summaries.Add(new UserSummaryDto(user.Id, user.Email ?? string.Empty, user.DisplayName, userRoles.ToList(), user.CreatedAt, user.EmailConfirmed,
-                user.DataPrivacyConsentAt, user.DataPrivacyConsentVersion, user.VerificationEmailLastSentAt));
+                user.DataPrivacyConsentAt, user.DataPrivacyConsentVersion, user.VerificationEmailLastSentAt,
+                user.IsLegacyImport, user.LegacyClaimedAt is not null));
         }
 
         return Ok(new PagedResult<UserSummaryDto>(summaries, totalCount, page, pageSize));
@@ -179,7 +185,8 @@ public class AdminController(
 
         var roles = await userManager.GetRolesAsync(user);
         return Ok(new UserSummaryDto(user.Id, user.Email ?? string.Empty, user.DisplayName, roles.ToList(), user.CreatedAt, user.EmailConfirmed,
-            user.DataPrivacyConsentAt, user.DataPrivacyConsentVersion, user.VerificationEmailLastSentAt));
+            user.DataPrivacyConsentAt, user.DataPrivacyConsentVersion, user.VerificationEmailLastSentAt,
+                user.IsLegacyImport, user.LegacyClaimedAt is not null));
     }
 
     [HttpPost("users")]

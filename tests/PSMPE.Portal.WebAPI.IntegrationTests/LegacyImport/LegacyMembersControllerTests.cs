@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using PSMPE.Portal.Application.Auth;
@@ -205,5 +206,39 @@ public class LegacyMembersControllerTests : IClassFixture<CustomWebApplicationFa
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(code, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task UsersList_FiltersAndFlagsLegacyAccounts()
+    {
+        var (unclaimed, _) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var json = await (await SendAsync(HttpMethod.Get, $"/api/admin/users?legacy=Unclaimed&search={unclaimed.Email}&pageSize=100", token))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var row = Assert.Single(json.GetProperty("items").EnumerateArray());
+        Assert.True(row.GetProperty("isLegacyImport").GetBoolean());
+        Assert.False(row.GetProperty("isLegacyClaimed").GetBoolean());
+
+        var none = await (await SendAsync(HttpMethod.Get, $"/api/admin/users?legacy=None&search={unclaimed.Email}", token))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, none.GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task MembersList_FiltersAndFlagsLegacyMembers()
+    {
+        var (_, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var json = await (await SendAsync(HttpMethod.Get, $"/api/members?legacy=Unclaimed&search={member.MembershipNo}", token))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var row = Assert.Single(json.GetProperty("items").EnumerateArray());
+        Assert.True(row.GetProperty("isLegacyImport").GetBoolean());
+        Assert.False(row.GetProperty("isLegacyClaimed").GetBoolean());
+
+        var claimed = await (await SendAsync(HttpMethod.Get, $"/api/members?legacy=Claimed&search={member.MembershipNo}", token))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, claimed.GetProperty("totalCount").GetInt32());
     }
 }
