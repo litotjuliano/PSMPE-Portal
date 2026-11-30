@@ -113,6 +113,27 @@ public class LegacyMembersControllerTests : IClassFixture<CustomWebApplicationFa
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("EMAIL_REQUIRED", await response.Content.ReadAsStringAsync());
     }
+    [Fact]
+    public async Task ClaimLink_EmailUsedAsAnotherAccountsUserName_IsRejected()
+    {
+        var originalEmail = $"legacy-pe{Guid.NewGuid():N}@invalid.local";
+        var (user, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services, email: originalEmail);
+        var target = $"{Guid.NewGuid()}@example.com";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var other = new ApplicationUser { UserName = target, Email = $"{Guid.NewGuid()}@example.com", DisplayName = "Other" };
+            Assert.True((await users.CreateAsync(other)).Succeeded);
+        }
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/admin/legacy-members/{member.Id}/claim-link", token, new SendLegacyClaimLinkRequest(target));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("EMAIL_IN_USE", await response.Content.ReadAsStringAsync());
+        Assert.Equal(originalEmail, (await ReloadAsync(user.Id)).Email);
+    }
+
 
     [Fact]
     public async Task ClaimLink_EmailUsedByAnotherAccount_IsRejected()

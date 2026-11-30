@@ -61,6 +61,7 @@ public class LegacyMembersController(
         }
 
         var newEmail = request.Email?.Trim();
+        var previousEmail = user!.Email;
         if (!string.IsNullOrEmpty(newEmail))
         {
             var changeError = await ChangeEmailAsync(user!, newEmail);
@@ -82,7 +83,7 @@ public class LegacyMembersController(
         }
 
         await auditLog.RecordAsync("legacy.claim_link_sent", CallerId, actorIp: null, "Member", member!.Id,
-            JsonSerializer.Serialize(new { by = "admin", emailChanged = !string.IsNullOrEmpty(newEmail) }), cancellationToken);
+            JsonSerializer.Serialize(EmailAudit(new Dictionary<string, object?> { ["by"] = "admin" }, previousEmail, user!.Email)), cancellationToken);
         return Ok(new SendLegacyClaimLinkResponse(user!.Email!, ShowDevLinks ? link : null));
     }
 
@@ -108,6 +109,7 @@ public class LegacyMembersController(
             return error;
         }
 
+        var previousEmail = user!.Email;
         var changeError = await ChangeEmailAsync(user!, email);
         if (changeError is not null)
         {
@@ -135,7 +137,9 @@ public class LegacyMembersController(
         }
 
         await auditLog.RecordAsync("legacy.assisted_activation", CallerId, actorIp: null, "Member", member!.Id,
-            JsonSerializer.Serialize(new { identityCheck = request.IdentityCheck, consent = "verbal", recordedBy = CallerId }), cancellationToken);
+            JsonSerializer.Serialize(EmailAudit(
+                new Dictionary<string, object?> { ["identityCheck"] = request.IdentityCheck, ["consent"] = "verbal", ["recordedBy"] = CallerId },
+                previousEmail, user.Email)), cancellationToken);
         return Ok(new AssistedActivationResponse(user.Email!, temporaryPassword));
     }
 
@@ -166,6 +170,20 @@ public class LegacyMembersController(
         return (member, user, null);
     }
 
+    /// <summary>Adds emailChanged (and previous/new email, only when it really changed) to audit metadata.</summary>
+    private static Dictionary<string, object?> EmailAudit(Dictionary<string, object?> metadata, string? previousEmail, string? currentEmail)
+    {
+        var changed = !string.Equals(previousEmail, currentEmail, StringComparison.OrdinalIgnoreCase);
+        metadata["emailChanged"] = changed;
+        if (changed)
+        {
+            metadata["previousEmail"] = previousEmail;
+            metadata["newEmail"] = currentEmail;
+        }
+
+        return metadata;
+    }
+
     /// <returns>null on success, otherwise the error response.</returns>
     private async Task<ActionResult?> ChangeEmailAsync(ApplicationUser user, string email)
     {
@@ -180,7 +198,7 @@ public class LegacyMembersController(
             return BadRequest(new { message = "Enter a valid email address.", code = "EMAIL_INVALID" });
         }
 
-        var existing = await userManager.FindByEmailAsync(email);
+        var existing = await userManager.FindByEmailAsync(email) ?? await userManager.FindByNameAsync(email);
         if (existing is not null && existing.Id != user.Id)
         {
             return Conflict(new { message = "Another portal account already uses this email.", code = "EMAIL_IN_USE" });

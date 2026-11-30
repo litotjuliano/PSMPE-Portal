@@ -58,4 +58,10 @@ for old habits, but gives only one local copy.
    (`docker volume inspect <project>_uploads_data`), then `chown -R` it to the app user's uid so the
    backend can write to it.
 
+3. Non-production copies: after restoring a production backup into any other database (e.g. the
+   local prod-copy `psmpe_prod_restore`), run `DELETE FROM "DataProtectionKeys";` so the copy
+   generates its own keys and cannot mint claim, password-reset or verification links that are
+   valid in production. Backups contain the unencrypted data-protection key ring, so treat backup
+   files as secrets.
+
 Test a restore into a scratch environment before relying on a backup for the first time.
