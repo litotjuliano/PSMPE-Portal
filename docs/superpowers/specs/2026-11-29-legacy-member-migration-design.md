@@ -163,7 +163,7 @@ as Created / Skipped (reason) / Failed (error).
 | new `LegacyFollowUp` | `MemberId`, `At`, `ByUserId`, `Channel`, `Outcome`, `Note` | | contact history |
 
 **Delivered in Plan 1:** `IsLegacyImport`, `LegacyImportBatch`, `LegacyClaimedAt`, `LegacyFullName`, `LegacyMemberClass`, `LegacyNotes`.
-`MustChangePassword`, `LegacyValidatedAt`, `LegacyValidatedByUserId` and `LegacyFollowUp` arrive with Plans 2 and 3.
+`MustChangePassword` was delivered in Plan 2. `LegacyValidatedAt`, `LegacyValidatedByUserId` and `LegacyFollowUp` arrive with Plan 3.
 
 `Channel`: Phone, SMS, Email, Chapter, WalkIn.
 `Outcome`: ClaimLinkSent, NoAnswer, WrongNumber, WillSelfClaim, ActivatedWithAssistance,
@@ -172,13 +172,13 @@ ReportedDeceased, Declined, Bounced.
 ## 7. Claim flow (member self-service)
 
 1. **Claim your membership** page (linked from Login and Register): member enters email.
-2. `POST /api/auth/claim-legacy` always returns the same generic message. A link is sent only when
+2. `POST /api/auth/legacy-claim` always returns the same generic message. A link is sent only when
    the user is `IsLegacyImport`, `LegacyClaimedAt == null`, member not `Deactivated`, and the email
    is not a placeholder. Same rate-limit policy and send throttle as Forgot Password.
-3. Link carries an Identity token (password-reset token provider) and the user id.
+3. Link carries an Identity token and the user id. It comes from a dedicated 14-day `LegacyClaim` token provider, so it outlives reset links and a reset token cannot be replayed as a claim token. `POST /api/auth/legacy-claim/preview` checks the link and shows the name and PE number.
 4. **Set up your account** page shows name + PE number read-only; member sets password and gives
    data-privacy consent.
-5. `POST /api/auth/complete-legacy-claim`: validates token, sets password, `EmailConfirmed = true`,
+5. `POST /api/auth/legacy-claim/complete`: validates token, sets password, `EmailConfirmed = true`,
    consent time/version, `LegacyClaimedAt`; audit `legacy.claimed`; returns a login token. Member
    lands on My Profile with a banner asking them to review address, chapter and RMP details.
 
@@ -219,6 +219,10 @@ Each filter shows a **"How to work this queue"** box with 2–4 steps for that q
   moves `MembershipNo` and legacy fields onto the new member, marks it claimed, deletes the
   unclaimed legacy shell. Audit `legacy.linked`.
 - **Validity check** panel (see §10).
+
+### Admin endpoints (Plan 2)
+
+`GET /api/admin/legacy-members/{memberId}`, `POST /api/admin/legacy-members/{memberId}/claim-link`, `POST /api/admin/legacy-members/{memberId}/assisted-activation`.
 
 ### Login with `MustChangePassword`
 
@@ -306,3 +310,5 @@ PSMPE office."* Self-claim works from day one without waiting for a bulk email.
 The source file, clean workbook, photos and reports contain personal data. They stay outside the
 git repository (working folder git-ignored), are never attached to tickets or chat, and the
 import report is deleted after sign-off.
+
+Data-protection keys, which sign claim, reset and verification links, are stored in the database (`DataProtectionKeys`). Delete them from any restored non-production copy (see `docs/backup-sop.md`).

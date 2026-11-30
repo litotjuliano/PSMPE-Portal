@@ -7,6 +7,7 @@ never commit, attach or share them.
 ## 0. Prerequisites
 - The target database has been migrated and seeded by a normal backend start (that creates the Member role and the legacy columns). Startup applies migrations when `Seed:Enabled` is true (the docker-compose default), and the release containing the `AddLegacyImportFields` migration must be deployed first. The import does not migrate the database itself; on a database that was never started, every row fails.
 - Node 20+ for the extract step.
+- Production runs with `ASPNETCORE_ENVIRONMENT=Production` (check with `docker exec <backend> printenv ASPNETCORE_ENVIRONMENT`). Any other value makes the API return claim/reset links in its responses.
 
 ## 1. Extract (any machine with the source file)
 Close the source file in Excel, then:
@@ -73,7 +74,7 @@ Repeat without `--dry-run`. **`--mask-emails` is mandatory on staging** so no re
 emailed from it.
 
 ## 4. Production
-**Do not run the production import until the legacy claim flow (Plan 2) is deployed — until then imported members cannot activate their accounts.**
+**Run the production import only after the release containing the claim flow (Plan 2) is deployed — that release also starts storing data-protection keys in the database, which invalidates links issued before it once. After the import, announce the *Claim your membership* page (`/claim-membership`) to members.**
 
 Use the full compose pattern from §3 with the production project name and compose files.
 
@@ -84,6 +85,14 @@ Use the full compose pattern from §3 with the production project name and compo
 ## 5. Pass 2
 After the Review tab is cleaned: backup → dry run → real run with `--batch pass2`. As in Pass 1, the dry run also checks photo files and reports a row with a missing photo as Failed. Rows already
 imported are skipped automatically.
+
+## 6. Helping members activate
+
+- **Self-claim:** members use the **Claim your membership** page (`/claim-membership`). The emailed link is valid for 14 days; each address can request at most one email per hour, up to three times.
+- **Staff help:** open the member, then the **Legacy membership record** panel.
+  - **Send link** — leave the email blank to use the one on file, or enter a corrected email. Links sent to an old address stop working.
+  - **Activate for the member** — needs the email they will sign in with, how their identity was confirmed, and their verbal agreement to the privacy notice. Read out the temporary password, which is shown once. The member must change it at first sign-in.
+- Login and Register point unactivated legacy members to the claim page.
 
 ## Rollback
 ```bash
