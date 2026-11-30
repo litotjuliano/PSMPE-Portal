@@ -2308,3 +2308,259 @@ In `docs/legacy-import-runbook.md`:
 git add docs/legacy-import-runbook.md docs/superpowers/specs/2026-11-29-legacy-member-migration-design.md
 git commit -m "docs(legacy-claim): runbook for helping members activate"
 ```
+
+---
+
+## Part E — Filtering legacy members (added after the rehearsal)
+
+With ~1,800 imported accounts, the admin **Users** list (1,982 rows on the shadow copy) and the **Members** list need a way to separate legacy records, and the Users list must not offer **Verify**/**Resend** on unactivated legacy accounts (the server refuses both for them).
+
+Filter values, shared by both lists: `Unclaimed` (legacy, not activated), `Claimed` (legacy, activated), `Any` (all legacy), `None` (not legacy). No value = everyone. Filtering happens on the server so totals and paging stay correct.
+
+### Task 12: Server-side legacy filter and flags on the Users and Members lists
+
+**Files:**
+- Create: `src/PSMPE.Portal.Application/LegacyImport/LegacyAccountFilter.cs`
+- Modify: `src/PSMPE.Portal.WebAPI/Controllers/AdminController.cs` (`UserSummaryDto`, `GetUsers`, `GetUserById`)
+- Modify: `src/PSMPE.Portal.Application/Members/IMemberService.cs`, `MemberService.cs` (`GetAllAsync`, `ToDto`), `src/PSMPE.Portal.Application/Members/Dtos/MemberDto.cs`, `src/PSMPE.Portal.WebAPI/Controllers/MembersController.cs` (`GetAll`)
+- Test: `tests/PSMPE.Portal.Application.UnitTests/LegacyImport/LegacyAccountFilterTests.cs`, additions to `tests/PSMPE.Portal.WebAPI.IntegrationTests/LegacyImport/LegacyMembersControllerTests.cs`
+
+- [ ] **Step 1: Write the failing unit test**
+
+`tests/PSMPE.Portal.Application.UnitTests/LegacyImport/LegacyAccountFilterTests.cs`:
+```csharp
+using PSMPE.Portal.Application.LegacyImport;
+using PSMPE.Portal.Domain.Entities;
+
+namespace PSMPE.Portal.Application.UnitTests.LegacyImport;
+
+public class LegacyAccountFilterTests
+{
+    private static readonly ApplicationUser Normal = new() { DisplayName = "normal" };
+    private static readonly ApplicationUser Unclaimed = new() { DisplayName = "unclaimed", IsLegacyImport = true };
+    private static readonly ApplicationUser Claimed = new() { DisplayName = "claimed", IsLegacyImport = true, LegacyClaimedAt = DateTimeOffset.UtcNow };
+    private static readonly ApplicationUser[] All = [Normal, Unclaimed, Claimed];
+
+    private static string[] Names(LegacyAccountFilter? filter) =>
+        All.AsQueryable().WhereLegacy(filter).Select(u => u.DisplayName).OrderBy(n => n).ToArray();
+
+    [Fact]
+    public void Users_AreFilteredByLegacyState()
+    {
+        Assert.Equal(["claimed", "normal", "unclaimed"], Names(null));
+        Assert.Equal(["unclaimed"], Names(LegacyAccountFilter.Unclaimed));
+        Assert.Equal(["claimed"], Names(LegacyAccountFilter.Claimed));
+        Assert.Equal(["claimed", "unclaimed"], Names(LegacyAccountFilter.Any));
+        Assert.Equal(["normal"], Names(LegacyAccountFilter.None));
+    }
+
+    [Fact]
+    public void Members_AreFilteredByTheirUsersLegacyState()
+    {
+        var members = All.Select(u => new Member { User = u, FirstName = u.DisplayName, LastName = "x", MemberType = "x" }).AsQueryable();
+        Assert.Equal(["unclaimed"], members.WhereLegacy(LegacyAccountFilter.Unclaimed).Select(m => m.FirstName).ToArray());
+        Assert.Equal(["normal"], members.WhereLegacy(LegacyAccountFilter.None).Select(m => m.FirstName).ToArray());
+    }
+}
+```
+
+- [ ] **Step 2: Run to verify it fails** — the build (-m:1) fails: `LegacyAccountFilter` does not exist.
+
+- [ ] **Step 3: Implement the filter**
+
+`src/PSMPE.Portal.Application/LegacyImport/LegacyAccountFilter.cs`:
+```csharp
+using PSMPE.Portal.Domain.Entities;
+
+namespace PSMPE.Portal.Application.LegacyImport;
+
+/// <summary>Which accounts a list shows with respect to the legacy directory import. Bound from the
+/// query string by name (e.g. <c>?legacy=Unclaimed</c>); omitted = everyone.</summary>
+public enum LegacyAccountFilter
+{
+    /// <summary>Imported and not yet activated.</summary>
+    Unclaimed,
+    /// <summary>Imported and activated (self-claim or staff-assisted).</summary>
+    Claimed,
+    /// <summary>Every imported account.</summary>
+    Any,
+    /// <summary>Accounts that did not come from the import.</summary>
+    None,
+}
+
+public static class LegacyAccountFilterExtensions
+{
+    public static IQueryable<ApplicationUser> WhereLegacy(this IQueryable<ApplicationUser> query, LegacyAccountFilter? filter) => filter switch
+    {
+        LegacyAccountFilter.Unclaimed => query.Where(u => u.IsLegacyImport && u.LegacyClaimedAt == null),
+        LegacyAccountFilter.Claimed => query.Where(u => u.IsLegacyImport && u.LegacyClaimedAt != null),
+        LegacyAccountFilter.Any => query.Where(u => u.IsLegacyImport),
+        LegacyAccountFilter.None => query.Where(u => !u.IsLegacyImport),
+        _ => query,
+    };
+
+    public static IQueryable<Member> WhereLegacy(this IQueryable<Member> query, LegacyAccountFilter? filter) => filter switch
+    {
+        LegacyAccountFilter.Unclaimed => query.Where(m => m.User.IsLegacyImport && m.User.LegacyClaimedAt == null),
+        LegacyAccountFilter.Claimed => query.Where(m => m.User.IsLegacyImport && m.User.LegacyClaimedAt != null),
+        LegacyAccountFilter.Any => query.Where(m => m.User.IsLegacyImport),
+        LegacyAccountFilter.None => query.Where(m => !m.User.IsLegacyImport),
+        _ => query,
+    };
+}
+```
+
+- [ ] **Step 4: Run the unit test** — PASS.
+
+- [ ] **Step 5: Write the failing integration tests** (append inside `LegacyMembersControllerTests`; add `using System.Text.Json;`):
+```csharp
+    [Fact]
+    public async Task UsersList_FiltersAndFlagsLegacyAccounts()
+    {
+        var (unclaimed, _) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var json = await (await SendAsync(HttpMethod.Get, $"/api/admin/users?legacy=Unclaimed&search={unclaimed.Email}&pageSize=100", token))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var row = Assert.Single(json.GetProperty("items").EnumerateArray());
+        Assert.True(row.GetProperty("isLegacyImport").GetBoolean());
+        Assert.False(row.GetProperty("isLegacyClaimed").GetBoolean());
+
+        var none = await (await SendAsync(HttpMethod.Get, $"/api/admin/users?legacy=None&search={unclaimed.Email}", token))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, none.GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task MembersList_FiltersAndFlagsLegacyMembers()
+    {
+        var (_, member) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+        var token = await TokenForAsync(RoleNames.Admin);
+
+        var json = await (await SendAsync(HttpMethod.Get, $"/api/members?legacy=Unclaimed&search={member.MembershipNo}", token))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var row = Assert.Single(json.GetProperty("items").EnumerateArray());
+        Assert.True(row.GetProperty("isLegacyImport").GetBoolean());
+        Assert.False(row.GetProperty("isLegacyClaimed").GetBoolean());
+
+        var claimed = await (await SendAsync(HttpMethod.Get, $"/api/members?legacy=Claimed&search={member.MembershipNo}", token))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, claimed.GetProperty("totalCount").GetInt32());
+    }
+```
+(Check `PagedResult<T>`'s JSON property names — if its list is not `items` or its count not `totalCount`, use the real names.)
+
+- [ ] **Step 6: Run to verify they fail** — the `legacy` query parameter is ignored and the flags are missing.
+
+- [ ] **Step 7: Implement**
+
+`AdminController.UserSummaryDto`: add two trailing parameters
+```csharp
+        DateTimeOffset? VerificationEmailLastSentAt = null,
+        bool IsLegacyImport = false,
+        bool IsLegacyClaimed = false);
+```
+Pass `user.IsLegacyImport, user.LegacyClaimedAt is not null` as the last two arguments in **both** places that construct `UserSummaryDto` (`GetUsers` and `GetUserById`).
+
+`AdminController.GetUsers`: add parameter `LegacyAccountFilter? legacy = null` (before `CancellationToken`) and, right after the search filter, `query = query.WhereLegacy(legacy);`.
+
+`MemberDto`: add trailing parameters after `UpdatedAt`:
+```csharp
+    DateTimeOffset? UpdatedAt,
+    bool IsLegacyImport = false,
+    bool IsLegacyClaimed = false);
+```
+and in `MemberService.ToDto` pass `m.User.IsLegacyImport, m.User.LegacyClaimedAt is not null` as the last two arguments (ToDto already reads `m.User.Email`, so the user is loaded).
+
+`IMemberService.GetAllAsync` / `MemberService.GetAllAsync`: add `LegacyAccountFilter? legacy = null` after `excludeUserIds` (before `cancellationToken`), and apply `query = query.WhereLegacy(legacy);` after the search filter.
+
+`MembersController.GetAll`: add `LegacyAccountFilter? legacy = null` (before `CancellationToken`) and pass it by name to `GetAllAsync` (`legacy: legacy, cancellationToken: cancellationToken`).
+
+- [ ] **Step 8: Run all three test projects** — PASS (existing MemberServiceTests use named arguments and keep compiling).
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add src tests
+git commit -m "feat(legacy-claim): legacy filter and flags on the users and members lists"
+```
+
+---
+
+### Task 13: Legacy filter on the Users and Members pages; no Verify/Resend for unactivated legacy accounts
+
+**Files:**
+- Modify: `apps/web/src/core/types/legacy.ts`, `apps/web/src/core/api/endpoints/adminApi.ts`, `apps/web/src/core/api/endpoints/memberApi.ts`, `apps/web/src/core/types/member.ts`
+- Modify: `apps/web/src/core/pages/AdminUsersPage.tsx`, `apps/web/src/integrations/template/pages/AdminUsersTable.tsx`
+- Modify: `apps/web/src/core/pages/MembersPage.tsx`, `apps/web/src/integrations/template/pages/MembersTable.tsx`
+
+- [ ] **Step 1: Types and API params**
+
+Append to `core/types/legacy.ts`:
+```ts
+/** Must match LegacyAccountFilter on the server. Omit for "everyone". */
+export type LegacyFilterValue = 'Unclaimed' | 'Claimed' | 'Any' | 'None'
+
+export const LegacyFilterOptions: { value: LegacyFilterValue; label: string }[] = [
+  { value: 'Unclaimed', label: 'Legacy – not activated' },
+  { value: 'Claimed', label: 'Legacy – activated' },
+  { value: 'Any', label: 'All legacy records' },
+  { value: 'None', label: 'Exclude legacy records' },
+]
+```
+- `adminApi.ts`: `UserSummary` gains `isLegacyImport: boolean` and `isLegacyClaimed: boolean`; `GetUsersParams` gains `legacy?: LegacyFilterValue`.
+- `memberApi.ts`: `GetMembersParams` gains `legacy?: LegacyFilterValue`.
+- `core/types/member.ts`: `Member` gains `isLegacyImport: boolean` and `isLegacyClaimed: boolean`.
+
+- [ ] **Step 2: Users page**
+- `AdminUsersPage.tsx`: add `const [legacyFilter, setLegacyFilter] = useState<LegacyFilterValue | null>(null)`; include `...(legacyFilter ? { legacy: legacyFilter } : {})` in the `adminApi.getUsers` params and add `legacyFilter` to that effect's dependency list; reset to page 1 when it changes (the same way the role filter does); pass `legacyFilter` and `onLegacyFilterChange={setLegacyFilter}` to `AdminUsersTable`.
+- `AdminUsersTable.tsx`:
+  - New optional props `legacyFilter?: LegacyFilterValue | null` and `onLegacyFilterChange?: (value: LegacyFilterValue | null) => void`.
+  - In the filter bar, after the role chips and their "Clear" button, add:
+    ```tsx
+          <select
+            aria-label="Legacy records"
+            className="form-input w-auto"
+            value={legacyFilter ?? ''}
+            onChange={(e) => onLegacyFilterChange?.(e.target.value === '' ? null : (e.target.value as LegacyFilterValue))}
+          >
+            <option value="">All users</option>
+            {LegacyFilterOptions.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
+    ```
+  - Per row, compute `const isUnclaimedLegacy = user.isLegacyImport && !user.isLegacyClaimed`. In the Email Verification cell, check it first:
+    ```tsx
+                        {isUnclaimedLegacy ? (
+                          <span
+                            className="py-0.5 px-2.5 inline-flex items-center text-xs font-medium rounded bg-warning/10 text-warning"
+                            title="Imported from the old directory. The member activates it via Claim your membership, or staff use the Legacy membership record panel on the member page."
+                          >
+                            Legacy – not activated
+                          </span>
+                        ) : user.emailConfirmed || isSuperAdminRow ? (
+    ```
+    (keep the rest of the existing chain unchanged).
+  - Hide the per-row **Resend** button when `isUnclaimedLegacy` (add `&& !isUnclaimedLegacy` to its condition).
+  - Change the bulk button label to `Resend to all unverified (excludes legacy)`.
+
+- [ ] **Step 3: Members page**
+- `MembersPage.tsx`: add `const [legacyFilter, setLegacyFilter] = useState<LegacyFilterValue | null>(null)`; for the `all` tab only (same as `statusFilter`), add `...(tabKey === 'all' && legacyFilter ? { legacy: legacyFilter } : {})` to the `memberApi.getMembers` params; add it to the callback dependencies; reset the page to 1 on change; pass `legacyFilter` / `onLegacyFilterChange` to `MembersTable`.
+- `MembersTable.tsx`: new optional props `legacyFilter` / `onLegacyFilterChange` (same types). Next to the existing status `<select>` (rendered only where `onStatusFilterChange` is provided), render the same legacy `<select>` as on the Users page but with the first option `All members` — only when `onLegacyFilterChange` is provided. In the name cell, after `{member.firstName} {member.lastName}`, add:
+  ```tsx
+                          {member.isLegacyImport && (
+                            <span className={`ms-2 py-0.5 px-2 text-[11px] font-medium rounded ${member.isLegacyClaimed ? 'bg-default-100 text-default-600' : 'bg-warning/10 text-warning'}`}>
+                              {member.isLegacyClaimed ? 'Legacy' : 'Legacy – not activated'}
+                            </span>
+                          )}
+  ```
+
+- [ ] **Step 4: Verify** — `cd apps/web && npm run build && npm run lint` (if the build runs out of memory, prefix with `NODE_OPTIONS=--max-old-space-size=4096`).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add apps/web/src
+git commit -m "feat(legacy-claim): legacy filter on users and members pages"
+```
