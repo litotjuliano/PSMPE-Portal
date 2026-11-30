@@ -19,6 +19,8 @@ import { RegisterPage } from '../pages/RegisterPage'
 import { VerifyEmailPage } from '../pages/VerifyEmailPage'
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '../pages/ResetPasswordPage'
+import { ClaimMembershipPage } from '../pages/ClaimMembershipPage'
+import { ClaimAccountSetupPage } from '../pages/ClaimAccountSetupPage'
 import { NotificationsPage } from '../pages/NotificationsPage'
 import { SystemLogsPage } from '../pages/SystemLogsPage'
 import { AdminChaptersPage } from '../pages/AdminChaptersPage'
@@ -31,6 +33,8 @@ export const router = createBrowserRouter([
   { path: '/verify-email', element: <VerifyEmailPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/claim-membership', element: <ClaimMembershipPage /> },
+  { path: '/claim-account', element: <ClaimAccountSetupPage /> },
   {
     element: <ProtectedRoute />,
     children: [
