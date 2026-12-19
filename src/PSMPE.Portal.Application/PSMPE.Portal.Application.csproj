@@ -21,6 +21,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Logo and signatory signatures drawn on the ID card and certificate (MembershipAssets). -->
+    <EmbeddedResource Include="Members\Assets\*.png" LogicalName="Assets.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="PSMPE.Portal.Application.UnitTests" />
   </ItemGroup>
 
