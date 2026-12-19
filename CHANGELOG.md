@@ -8,6 +8,15 @@ running app's own footer/"What's New" card get their copy from (`apps/web/src/co
 
 ## [Unreleased]
 
+### Added
+
+- Administrators can download a sharp, print-ready membership ID card (JPEG) and membership certificate (PDF)
+  for any active member from the Members list. Both are drawn fresh from the member's current details, and a
+  copy is saved when a membership is approved.
+- A Certificate No. field. It is typed in when approving a membership (alongside the Membership ID) and can be
+  entered later on a member's edit form - this is how members migrated from the old directory, who have no
+  certificate number yet, get theirs. Their certificate can be downloaded once it is entered.
+
 ## [1.5.3] - 2026-11-27
 
 ### Changed
