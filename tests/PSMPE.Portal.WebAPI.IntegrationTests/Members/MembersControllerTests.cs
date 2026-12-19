@@ -499,7 +499,7 @@ public class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>
         var dto = Assert.IsType<MemberDto>(Assert.IsType<OkObjectResult>(created.Result).Value);
         await VerifyRmpAsync(controller, dto.Id);
 
-        var result = await controller.Approve(dto.Id, new ApproveMemberRequest("PAY-GATE-1"), CancellationToken.None);
+        var result = await controller.Approve(dto.Id, new ApproveMemberRequest("PAY-GATE-1", null, "MC-PAY-GATE-1"), CancellationToken.None);
 
         Assert.IsType<BadRequestObjectResult>(result);
         var fetched = await controller.GetById(dto.Id, CancellationToken.None);

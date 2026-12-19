@@ -18,6 +18,7 @@ public interface IMemberService
     Task<MemberDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<MemberDto?> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<bool> MembershipNoExistsAsync(string membershipNo, Guid? excludeMemberId = null, CancellationToken cancellationToken = default);
+    Task<bool> CertificateNoExistsAsync(string certificateNo, Guid? excludeMemberId = null, CancellationToken cancellationToken = default);
     Task<Result<MemberDto>> CreateAsync(CreateMemberRequest request, CancellationToken cancellationToken = default);
     Task<Result> UpdateAsync(Guid id, UpdateMemberRequest request, CancellationToken cancellationToken = default);
     /// <summary>Assigns PSMPE's membership control number and approves. The number is mandatory -

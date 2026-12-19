@@ -292,6 +292,19 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
                 cancellationToken);
     }
 
+    /// <summary>Case-insensitive, like MembershipNoExistsAsync, and backed by the same kind of index (see the
+    /// AddMemberCertificateNo migration).</summary>
+    public Task<bool> CertificateNoExistsAsync(string certificateNo, Guid? excludeMemberId = null, CancellationToken cancellationToken = default)
+    {
+        var normalized = certificateNo.Trim().ToLowerInvariant();
+        return db.Members.AsNoTracking()
+            .AnyAsync(
+                m => m.CertificateNo != null
+                    && m.CertificateNo.ToLower() == normalized
+                    && (excludeMemberId == null || m.Id != excludeMemberId),
+                cancellationToken);
+    }
+
     public async Task<Result<MemberDto>> CreateAsync(CreateMemberRequest request, CancellationToken cancellationToken = default)
     {
         // Admin-created profiles skip the wizard and are marked submitted immediately, so nothing
@@ -438,6 +451,22 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             member.MembershipNo = membershipNo;
         }
 
+        var certificateNo = request.CertificateNo?.Trim();
+        if (!string.IsNullOrEmpty(certificateNo))
+        {
+            if (certificateNo.Length > 32)
+            {
+                return Result.Failure("Certificate No. must be 32 characters or fewer.");
+            }
+
+            if (await CertificateNoExistsAsync(certificateNo, id, cancellationToken))
+            {
+                return Result.Conflict($"Certificate No. '{certificateNo}' is already in use.");
+            }
+
+            member.CertificateNo = certificateNo;
+        }
+
         member.FirstName = request.FirstName;
         member.MiddleName = request.MiddleName;
         member.LastName = request.LastName;
@@ -553,6 +582,24 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             return Result.Conflict($"Membership ID '{trimmed}' is already in use.");
         }
 
+        // Typed by the admin alongside the Membership ID. Checked before the payment is resolved so a missing
+        // or duplicate number leaves nothing changed.
+        var certificateNo = request.CertificateNo?.Trim();
+        if (string.IsNullOrEmpty(certificateNo))
+        {
+            return Result.Failure("A Certificate No. is required to approve this application.");
+        }
+
+        if (certificateNo.Length > 32)
+        {
+            return Result.Failure("Certificate No. must be 32 characters or fewer.");
+        }
+
+        if (await CertificateNoExistsAsync(certificateNo, id, cancellationToken))
+        {
+            return Result.Conflict($"Certificate No. '{certificateNo}' is already in use.");
+        }
+
         var paymentResult = await ResolveRegistrationPaymentAsync(member, request.Payment, cancellationToken);
         if (!paymentResult.Succeeded)
         {
@@ -560,6 +607,7 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
         }
 
         member.MembershipNo = trimmed;
+        member.CertificateNo = certificateNo;
         member.ApprovedAt = DateTimeOffset.UtcNow;
         member.UpdatedAt = DateTimeOffset.UtcNow;
 
@@ -574,7 +622,7 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             ActorUserId = decidedByUserId,
             TargetType = "Member",
             TargetId = member.Id,
-            Metadata = JsonSerializer.Serialize(new { membershipNo = trimmed }),
+            Metadata = JsonSerializer.Serialize(new { membershipNo = trimmed, certificateNo }),
         });
 
         await db.SaveChangesAsync(cancellationToken);

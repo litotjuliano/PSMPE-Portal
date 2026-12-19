@@ -194,7 +194,10 @@ public record UpdateMemberRequest(
     /// <summary>The correction path for a control number mistyped at approval. Null or blank means
     /// "not supplied" and leaves the stored value alone - it is deliberately NOT a way to clear an
     /// approved member's number, and the default keeps every existing caller compiling.</summary>
-    string? MembershipNo = null);
+    string? MembershipNo = null,
+    /// <summary>Same rule as MembershipNo: blank means "not supplied", never "clear it". How an admin keys in
+    /// the certificate number of a migrated member, who has none.</summary>
+    string? CertificateNo = null);
 
 /// <summary>
 /// Self-service: no Status or MembershipNo - both are admin/business-controlled, not editable by
@@ -279,7 +282,9 @@ public record PrcVerificationHistoryDto(
 /// one (created at submit), and the admin is reviewing rather than entering it, so this stays null.
 /// Supplying it when a payment already exists is rejected rather than silently ignored.</para>
 /// </summary>
-public record ApproveMemberRequest(string MembershipNo, RecordPaymentRequest? Payment = null);
+/// <para><paramref name="CertificateNo"/> is typed by the admin alongside the Membership ID and is required to
+/// approve (ApproveAsync enforces it); it is trailing-optional only so older callers still compile.</para>
+public record ApproveMemberRequest(string MembershipNo, RecordPaymentRequest? Payment = null, string? CertificateNo = null);
 
 /// <summary>Payment details entered by an admin on a member's behalf - the walk-in path, which is
 /// also the paper-form-intake path.</summary>
