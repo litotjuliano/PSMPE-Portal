@@ -93,7 +93,7 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
         m.MemberType,
         m.Status, m.RenewalDueDate, m.HasPortalAccess, m.NationalDuesReferenceNo, m.ApprovedAt, m.SubmittedAt,
         ComputeIsInGracePeriod(m, gracePeriodDays), ComputeIsExpired(m, gracePeriodDays), m.CreatedAt, m.UpdatedAt,
-        m.User.IsLegacyImport, m.User.LegacyClaimedAt is not null);
+        m.User.IsLegacyImport, m.User.LegacyClaimedAt is not null, m.LegacyMemberClass, m.CertificateNo);
 
     public async Task<PagedResult<MemberDto>> GetAllAsync(
         int page, int pageSize, string sortBy, string sortDir, MembershipStatus? status,

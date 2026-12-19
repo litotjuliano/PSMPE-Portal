@@ -66,6 +66,11 @@ public class Member : BaseEntity
     /// </summary>
     public string? MembershipNo { get; set; }
 
+    /// <summary>The number printed on the membership certificate, typed by an administrator at approval
+    /// (same manual process as MembershipNo for now - auto-numbering is a deferred change). Null for
+    /// migrated members until an admin keys it in on the edit form; the Excel migration carried none.</summary>
+    public string? CertificateNo { get; set; }
+
     /// <summary>Displayed to applicants as "RMP License No." (Registered Master Plumber) - same
     /// field/workflow as before, only the user-facing label changed; internal naming stays PRC*
     /// throughout the codebase.</summary>

@@ -76,7 +76,9 @@ public record MemberDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     bool IsLegacyImport = false,
-    bool IsLegacyClaimed = false);
+    bool IsLegacyClaimed = false,
+    string? LegacyMemberClass = null,
+    string? CertificateNo = null);
 
 /// <summary>
 /// Admin-only: creates a Member profile for an existing user. MembershipNo is optional - PSMPE
