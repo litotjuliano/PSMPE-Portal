@@ -28,7 +28,7 @@ public class MembersController(
     IMemberService memberService, IMemberUploadService memberUploadService,
     IMemberCertificateService memberCertificateService, UserManager<ApplicationUser> userManager,
     IEmailSender emailSender, IPaymentService paymentService, IEventService eventService,
-    ILogger<MembersController> logger) : ControllerBase
+    IMembershipDocumentService membershipDocuments, ILogger<MembersController> logger) : ControllerBase
 {
     [HttpGet]
     [RequirePermission(Permissions.Members.View)]
@@ -257,6 +257,17 @@ public class MembersController(
                     // when it didn't. The receipt stays re-fetchable from the member's dashboard.
                     logger.LogError(ex, "Member {MemberId} was approved, but the approval receipt/email could not be issued.", id);
                 }
+
+                // Separate from the receipt so neither can skip the other; the service is already best-effort, the
+                // catch is for a collaborator that throws anyway.
+                try
+                {
+                    await membershipDocuments.IssueStoredCopiesAsync(approvedMember, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogError(ex, "Member {MemberId} was approved, but their ID card/certificate copies could not be stored.", id);
+                }
             }
         }
 
@@ -402,6 +413,20 @@ public class MembersController(
     public Task<IActionResult> GetMemberSignature(Guid id, CancellationToken cancellationToken) =>
         GetMemberFileAsync(id, UploadKind.Signature, cancellationToken);
 
+    /// <summary>Always re-drawn from the member's current data (never served from the stored copy), so the file an
+    /// admin prints is current. Not eligible or no Membership ID: 400 with a message.</summary>
+    [HttpGet("{id:guid}/id-card")]
+    [RequirePermission(Permissions.Members.View)]
+    public Task<IActionResult> GetMemberIdCard(Guid id, CancellationToken cancellationToken) =>
+        GetDocumentAsync(id, membershipDocuments.GetIdCardAsync, cancellationToken);
+
+    /// <summary>As the ID card; also needs the member's certificate number (blank for migrated members until an admin
+    /// keys it in on the edit form).</summary>
+    [HttpGet("{id:guid}/certificate")]
+    [RequirePermission(Permissions.Members.View)]
+    public Task<IActionResult> GetMemberCertificate(Guid id, CancellationToken cancellationToken) =>
+        GetDocumentAsync(id, membershipDocuments.GetCertificateAsync, cancellationToken);
+
     [HttpGet("{id:guid}/proof-of-payment")]
     [RequirePermission(Permissions.Members.View)]
     public Task<IActionResult> GetMemberProofOfPayment(Guid id, CancellationToken cancellationToken) =>
@@ -539,6 +564,24 @@ public class MembersController(
 
         var file = await memberUploadService.GetAsync(member.UserId, kind, cancellationToken);
         return file is null ? NotFound() : File(file.Value.Content, file.Value.ContentType);
+    }
+
+    private async Task<IActionResult> GetDocumentAsync(
+        Guid memberId, Func<Guid, CancellationToken, Task<Result<GeneratedDocument>>> generate, CancellationToken cancellationToken)
+    {
+        if (await IsHiddenMemberAsync(memberId, cancellationToken))
+        {
+            return NotFound();
+        }
+
+        var result = await generate(memberId, cancellationToken);
+        if (!result.Succeeded)
+        {
+            return ToActionResult(result);
+        }
+
+        var document = result.Value!;
+        return File(document.Content, document.ContentType, document.FileName);
     }
 
     private Guid? CurrentUserId =>

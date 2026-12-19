@@ -16,6 +16,9 @@ public class MemberConfiguration : IEntityTypeConfiguration<Member>
         // below still applies - Postgres treats NULLs as distinct, so applicants awaiting a number
         // don't conflict.
         builder.Property(m => m.MembershipNo).HasMaxLength(32);
+        // Same shape as MembershipNo: nullable, unique case-insensitively via a raw-SQL index on
+        // lower("CertificateNo") (AddMemberCertificateNo migration) - deliberately not declared here.
+        builder.Property(m => m.CertificateNo).HasMaxLength(32);
         builder.HasOne(m => m.Chapter).WithMany()
             .HasForeignKey(m => m.ChapterId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(m => m.MemberType).IsRequired().HasMaxLength(64);

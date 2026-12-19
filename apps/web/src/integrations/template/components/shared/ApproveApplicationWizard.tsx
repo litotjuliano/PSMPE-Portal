@@ -50,6 +50,7 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
   const [step, setStep] = useState(0)
   const [verified, setVerified] = useState(false)
   const [membershipNo, setMembershipNo] = useState('')
+  const [certificateNo, setCertificateNo] = useState('')
   const [availability, setAvailability] = useState<AvailabilityStatus>('idle')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -90,6 +91,7 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
     setVerified(alreadyVerified)
     setStep(alreadyVerified ? STEP_PAYMENT : STEP_RMP)
     setMembershipNo('')
+    setCertificateNo('')
     setAvailability('idle')
     setBusy(false)
     setError(null)
@@ -122,6 +124,8 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
 
   const trimmed = membershipNo.trim()
   const tooLong = trimmed.length > MAX_LENGTH
+  const trimmedCertificateNo = certificateNo.trim()
+  const certificateTooLong = trimmedCertificateNo.length > MAX_LENGTH
 
   // Same advisory pre-check the standalone dialog had: the approve call re-checks, and the
   // database's case-insensitive unique index is the actual guarantee.
@@ -204,7 +208,7 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
       // One request: admits the member and accepts the registration payment together, so there
       // is no moment where they are approved but unpaid. The payment block is sent only when the
       // member had none on record - supplying it otherwise is rejected server-side.
-      await memberApi.approveMember(member.id, trimmed, existingPayment ? undefined : {
+      await memberApi.approveMember(member.id, trimmed, trimmedCertificateNo, existingPayment ? undefined : {
         amount: Number(amount),
         referenceNo: referenceNo.trim() || null,
         paidOn,
@@ -223,7 +227,9 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
     }
   }
 
-  const canContinueFromId = Boolean(trimmed) && !tooLong && availability !== 'taken'
+  // The certificate number is typed alongside the Membership ID and is required - the server enforces it too.
+  const canContinueFromId =
+    Boolean(trimmed) && !tooLong && availability !== 'taken' && Boolean(trimmedCertificateNo) && !certificateTooLong
 
   // Either the member already has a payment to review, or the admin has entered a valid one.
   const recordedAmount = Number(amount)
@@ -492,7 +498,7 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
           {step === STEP_ID && (
             <div className="flex flex-col gap-3">
               {verified && <p className="text-sm text-success font-medium">RMP licence verified.</p>}
-              <p className="text-sm text-default-600">Enter the PSMPE Membership ID to assign to this member.</p>
+              <p className="text-sm text-default-600">Enter the PSMPE Membership ID and the Certificate No. to assign to this member.</p>
               <div>
                 <label htmlFor="wizard-membership-no" className="block font-medium text-default-900 text-sm mb-2">
                   Membership ID
@@ -523,6 +529,22 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
                   ) : null}
                 </p>
               </div>
+              <div>
+                <label htmlFor="wizard-certificate-no" className="block font-medium text-default-900 text-sm mb-2">
+                  Certificate No.
+                </label>
+                <input
+                  id="wizard-certificate-no"
+                  className="form-input"
+                  value={certificateNo}
+                  maxLength={MAX_LENGTH}
+                  aria-invalid={certificateTooLong}
+                  onChange={(e) => setCertificateNo(e.target.value)}
+                />
+                {certificateTooLong && (
+                  <p className="text-xs mt-1 text-danger font-medium">Certificate No. must be {MAX_LENGTH} characters or fewer.</p>
+                )}
+              </div>
             </div>
           )}
 
@@ -546,6 +568,10 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
                 <div>
                   <dt className="font-medium text-default-900 mb-1">Membership ID</dt>
                   <dd className="font-semibold text-default-800">{trimmed}</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-default-900 mb-1">Certificate No.</dt>
+                  <dd className="font-semibold text-default-800">{trimmedCertificateNo}</dd>
                 </div>
                 <div>
                   <dt className="font-medium text-default-900 mb-1">Payment</dt>

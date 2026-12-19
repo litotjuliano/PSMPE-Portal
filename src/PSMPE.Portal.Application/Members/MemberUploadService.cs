@@ -26,7 +26,7 @@ public class MemberUploadService(IApplicationDbContext db, IFileStorageService s
 
     private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png"];
     private static readonly string[] AllowedExtensions = [".jpg", ".jpeg", ".png", ".pdf"];
-    private static readonly UploadKind[] PdfAllowedKinds = [UploadKind.PrcId, UploadKind.ProofOfPayment];
+    private static readonly UploadKind[] PdfAllowedKinds = [UploadKind.PrcId, UploadKind.ProofOfPayment, UploadKind.MembershipCertificate];
 
     // Only these two kinds get the "surname-firstname-birthdate-timestamp" filename convention
     // from the application form (Photo - also used for ID printing, and Proof of Payment) - other
@@ -110,7 +110,7 @@ public class MemberUploadService(IApplicationDbContext db, IFileStorageService s
 
         if (extension == ".pdf" && !PdfAllowedKinds.Contains(kind))
         {
-            return Result<(string, string)>.Failure("Only the RMP ID and Proof of Payment uploads accept PDF files.");
+            return Result<(string, string)>.Failure("Only the RMP ID, Proof of Payment and Membership Certificate uploads accept PDF files.");
         }
 
         var isImage = ImageExtensions.Contains(extension);

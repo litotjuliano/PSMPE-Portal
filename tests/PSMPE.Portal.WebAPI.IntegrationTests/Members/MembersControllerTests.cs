@@ -27,7 +27,7 @@ namespace PSMPE.Portal.WebAPI.IntegrationTests.Members;
 /// same convention as AdminControllerTests. CreateController(...) sets a ControllerContext with
 /// a NameIdentifier claim for the /me endpoints, which read User directly.
 /// </summary>
-public class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>, IAsyncLifetime
+public partial class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>, IAsyncLifetime
 {
     private readonly CustomWebApplicationFactory _factory;
     private readonly IServiceScope _scope;
@@ -60,11 +60,11 @@ public class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>
         return Task.CompletedTask;
     }
 
-    private MembersController CreateController(Guid? callerId = null, IEmailSender? emailSender = null)
+    private MembersController CreateController(Guid? callerId = null, IEmailSender? emailSender = null, IMembershipDocumentService? documents = null)
     {
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, (callerId ?? Guid.NewGuid()).ToString()) };
         var httpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth")) };
-        return new MembersController(_memberService, _memberUploadService, _memberCertificateService, _userManager, emailSender ?? _emailSender, _paymentService, _eventService, NullLogger<MembersController>.Instance)
+        return new MembersController(_memberService, _memberUploadService, _memberCertificateService, _userManager, emailSender ?? _emailSender, _paymentService, _eventService, documents ?? _scope.ServiceProvider.GetRequiredService<IMembershipDocumentService>(), NullLogger<MembersController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext }
         };
@@ -101,13 +101,15 @@ public class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>
     /// Most approval tests are about the Membership ID rules rather than the money, so the details
     /// live here instead of being restated in each of them.
     /// </summary>
-    private static ApproveMemberRequest ApproveWithPayment(string membershipNo) => new(
+    // A Certificate No. is required to approve; unique per call so tests never collide on it.
+    private static ApproveMemberRequest ApproveWithPayment(string membershipNo, string? certificateNo = null) => new(
         membershipNo,
         new RecordPaymentRequest(
             Amount: 1700m,
             ReferenceNo: "REF-TEST",
             PaidOn: DateOnly.FromDateTime(DateTime.UtcNow),
-            ProofStorageKey: "test/proof.jpg"));
+            ProofStorageKey: "test/proof.jpg"),
+        certificateNo ?? $"MC-{Guid.NewGuid():N}"[..16]);
 
     private static CreateMemberRequest BuildCreateRequest(Guid userId, string? membershipNo = null) => new(
         UserId: userId,
@@ -499,7 +501,7 @@ public class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>
         var dto = Assert.IsType<MemberDto>(Assert.IsType<OkObjectResult>(created.Result).Value);
         await VerifyRmpAsync(controller, dto.Id);
 
-        var result = await controller.Approve(dto.Id, new ApproveMemberRequest("PAY-GATE-1"), CancellationToken.None);
+        var result = await controller.Approve(dto.Id, new ApproveMemberRequest("PAY-GATE-1", null, "MC-PAY-GATE-1"), CancellationToken.None);
 
         Assert.IsType<BadRequestObjectResult>(result);
         var fetched = await controller.GetById(dto.Id, CancellationToken.None);
