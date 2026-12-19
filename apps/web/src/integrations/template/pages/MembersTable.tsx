@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LuCheck, LuChevronDown, LuChevronUp, LuEye, LuIdCard, LuPlus, LuSquarePen, LuTrash2, LuX } from 'react-icons/lu'
+import { LuAward, LuCheck, LuChevronDown, LuChevronUp, LuEye, LuIdCard, LuPlus, LuSquarePen, LuTrash2, LuX } from 'react-icons/lu'
 import { memberApi, type GetMembersParams } from '../../../core/api/endpoints/memberApi'
 import { uploadApi } from '../../../core/api/endpoints/uploadApi'
 import type { Member } from '../../../core/types/member'
@@ -138,23 +138,15 @@ export const MembersTable = ({
   const canHaveDocuments = (member: Member) =>
     member.status === MembershipStatus.Active && !member.isExpired && Boolean(member.membershipNo)
 
-  // The ID card always downloads; the certificate follows when the member has a certificate number (migrated
-  // members do not until an admin keys one in on the edit form).
-  const handleDownloadDocuments = async (member: Member) => {
-    setDocumentBusyId(member.id)
+  // Two separate downloads: browsers often block a second automatic download from one click. The server says
+  // why a document can't be made (e.g. a migrated member with no certificate number yet).
+  const handleDownload = async (member: Member, kind: 'id-card' | 'certificate') => {
+    setDocumentBusyId(member.id + kind)
     try {
-      await memberApi.downloadIdCard(member.id)
-      if (member.certificateNo) {
-        await memberApi.downloadCertificate(member.id)
-        setDocumentStatus({ ok: true, text: 'ID card and certificate downloaded.' })
-      } else {
-        setDocumentStatus({
-          ok: true,
-          text: 'ID card downloaded. Enter a certificate number on the member\'s edit form to get the certificate.',
-        })
-      }
+      await (kind === 'id-card' ? memberApi.downloadIdCard(member.id) : memberApi.downloadCertificate(member.id))
+      setDocumentStatus({ ok: true, text: kind === 'id-card' ? 'ID card downloaded.' : 'Certificate downloaded.' })
     } catch (err) {
-      setDocumentStatus({ ok: false, text: err instanceof Error ? err.message : 'Could not generate the documents.' })
+      setDocumentStatus({ ok: false, text: err instanceof Error ? err.message : 'Could not generate the document.' })
     } finally {
       setDocumentBusyId(null)
     }
@@ -331,15 +323,26 @@ export const MembersTable = ({
                             )
                           )}
                           {view === 'all' && canHaveDocuments(member) && (
+                            <>
                             <button
-                              onClick={() => handleDownloadDocuments(member)}
-                              disabled={documentBusyId === member.id}
+                              onClick={() => handleDownload(member, 'id-card')}
+                              disabled={documentBusyId === member.id + 'id-card'}
                               className="btn btn-icon size-8 hover:bg-primary/10 hover:text-primary rounded-full text-default-500 disabled:opacity-50"
-                              aria-label="Download ID card and certificate"
-                              title="Download ID card and certificate"
+                              aria-label="Download ID card"
+                              title="Download ID card"
                             >
                               <LuIdCard className="size-4" />
                             </button>
+                            <button
+                              onClick={() => handleDownload(member, 'certificate')}
+                              disabled={documentBusyId === member.id + 'certificate'}
+                              className="btn btn-icon size-8 hover:bg-primary/10 hover:text-primary rounded-full text-default-500 disabled:opacity-50"
+                              aria-label="Download certificate"
+                              title="Download certificate"
+                            >
+                              <LuAward className="size-4" />
+                            </button>
+                            </>
                           )}
                           {view === 'pendingApproval' && (
                             <>

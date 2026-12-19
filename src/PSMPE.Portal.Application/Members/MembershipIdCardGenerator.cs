@@ -70,20 +70,26 @@ public static class MembershipIdCardGenerator
             canvas.DrawRect(0, 0, RefW, RefH, wash);
         }
 
-        // Soft blue / green / red glows echoing the logo's three colours, as on the reference.
-        Glow(canvas, 1060, 470, 380, new SKColor(0x8C, 0xA6, 0xEE, 90));
-        Glow(canvas, 850, 440, 230, new SKColor(0x3C, 0xDC, 0x50, 55));
-        Glow(canvas, 1230, 560, 230, new SKColor(0xF0, 0x40, 0x40, 50));
+        DrawWatermark(canvas);
     }
 
-    private static void Glow(SKCanvas canvas, float x, float y, float radius, SKColor color)
+    /// <summary>The logo's swirl, large and faint behind the fields, as on the reference. Sharp (no blur): drawn
+    /// with Multiply so the PNG's white background vanishes, clipped inside the ring of lettering.</summary>
+    private static void DrawWatermark(SKCanvas canvas)
     {
-        using var paint = new SKPaint
+        using var logo = SKBitmap.Decode(MembershipAssets.Logo);
+        const float cx = 1060, cy = 470, radius = 400;
+        canvas.Save();
+        using (var clip = new SKPath())
         {
-            IsAntialias = true,
-            Shader = SKShader.CreateRadialGradient(new SKPoint(x, y), radius, new SKColor[] { color, color.WithAlpha(0) }, null, SKShaderTileMode.Clamp),
-        };
-        canvas.DrawCircle(x, y, radius, paint);
+            clip.AddCircle(cx, cy, radius * 0.52f);
+            canvas.ClipPath(clip, SKClipOperation.Intersect, true);
+        }
+
+        using var paint = new SKPaint { FilterQuality = SKFilterQuality.High, IsAntialias = true, BlendMode = SKBlendMode.Multiply, Color = SKColors.White.WithAlpha(70) };
+        var h = radius * 2 * logo.Height / logo.Width;
+        canvas.DrawBitmap(logo, new SKRect(cx - radius, cy - h / 2, cx + radius, cy + h / 2), paint);
+        canvas.Restore();
     }
 
     private static void DrawHeader(SKCanvas canvas)
@@ -120,31 +126,24 @@ public static class MembershipIdCardGenerator
         canvas.DrawLine(45, 265, 1543, 265, rule);
     }
 
-    private static void DrawPhoneIcon(SKCanvas canvas)
+    // Material Design 24x24 glyphs (Apache 2.0), scaled to the reference's icon sizes.
+    private const string PhoneGlyph = "M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z";
+    private const string MailGlyph = "M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z";
+
+    private static void DrawGlyph(SKCanvas canvas, string svgPath, float left, float top, float scaleX, float scaleY)
     {
-        using var stroke = new SKPaint
-        {
-            Color = Ink, Style = SKPaintStyle.Stroke, StrokeWidth = 8, StrokeCap = SKStrokeCap.Round, IsAntialias = true,
-        };
-        using var handset = new SKPath();
-        handset.MoveTo(484, 226);
-        handset.CubicTo(481, 240, 490, 250, 504, 247);
-        canvas.DrawPath(handset, stroke);
+        using var path = SKPath.ParseSvgPathData(svgPath);
+        using var ink = new SKPaint { Color = Ink, IsAntialias = true };
+        canvas.Save();
+        canvas.Translate(left, top);
+        canvas.Scale(scaleX, scaleY);
+        canvas.DrawPath(path, ink);
+        canvas.Restore();
     }
 
-    private static void DrawMailIcon(SKCanvas canvas)
-    {
-        using var stroke = new SKPaint
-        {
-            Color = Ink, Style = SKPaintStyle.Stroke, StrokeWidth = 3, StrokeJoin = SKStrokeJoin.Round, IsAntialias = true,
-        };
-        canvas.DrawRect(813, 228, 33, 20, stroke);
-        using var flap = new SKPath();
-        flap.MoveTo(813, 229);
-        flap.LineTo(829.5f, 243);
-        flap.LineTo(846, 229);
-        canvas.DrawPath(flap, stroke);
-    }
+    private static void DrawPhoneIcon(SKCanvas canvas) => DrawGlyph(canvas, PhoneGlyph, 471, 219, 1.35f, 1.35f);
+
+    private static void DrawMailIcon(SKCanvas canvas) => DrawGlyph(canvas, MailGlyph, 809.5f, 221.4f, 1.75f, 1.4f);
 
     private static void DrawPhoto(SKCanvas canvas, byte[]? photoBytes)
     {
