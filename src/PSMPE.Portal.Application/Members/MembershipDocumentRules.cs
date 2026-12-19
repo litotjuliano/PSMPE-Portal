@@ -34,6 +34,11 @@ public static class MembershipDocumentRules
     public static string ClassLabel(MemberDto m) =>
         string.IsNullOrWhiteSpace(m.LegacyMemberClass) ? MemberTypes.Regular : m.LegacyMemberClass.Trim();
 
+    /// <summary>The name line of the certificate: first name, last name and suffix, uppercase - no middle name,
+    /// matching the template ("JUAN DELA CRUZ").</summary>
+    public static string CertificateName(MemberDto m) =>
+        Join(m.FirstName, m.LastName, m.Suffix).Replace(", ", " ").ToUpperInvariant();
+
     /// <summary>At most two uppercase lines: street part, then city/province + zip. Blank parts are skipped.</summary>
     public static string[] AddressLines(MemberDto m)
     {

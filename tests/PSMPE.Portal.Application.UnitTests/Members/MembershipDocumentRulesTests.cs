@@ -110,6 +110,16 @@ public class MembershipDocumentRulesTests
     }
 
     [Fact]
+    public async Task CertificateName_is_first_last_and_suffix_in_uppercase_without_the_middle_name()
+    {
+        var plain = await DtoAsync(m => m.MiddleName = "Santos");
+        var suffixed = await DtoAsync(m => { m.FirstName = "Juan"; m.LastName = "Dela Cruz"; m.Suffix = "Jr."; });
+
+        Assert.Equal("JUAN DELA CRUZ", MembershipDocumentRules.CertificateName(plain));
+        Assert.Equal("JUAN DELA CRUZ JR.", MembershipDocumentRules.CertificateName(suffixed));
+    }
+
+    [Fact]
     public void IdDate_formats_day_month_year_and_dash_when_missing()
     {
         Assert.Equal("07/02/2029", MembershipDocumentRules.IdDate(new DateOnly(2029, 2, 7)));
