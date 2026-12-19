@@ -39,6 +39,7 @@ const MAILING_FIELD = {
 export interface MemberFormState {
   userId: string
   membershipNo: string
+  certificateNo: string
   firstName: string
   middleName: string
   lastName: string
@@ -501,6 +502,20 @@ export const MemberFormCard = ({
               {isNew ? 'Optional - assigned at approval if left blank.' : "PSMPE's membership control number."}
             </p>
           </div>
+          {/* Typed at approval for new applicants. This is how an admin keys in the number of a migrated member,
+              whose Excel record had none - it unlocks their certificate download. Blank keeps the stored value. */}
+          {!isNew && (
+            <div>
+              <label className="block font-medium text-default-900 text-sm mb-2">Certificate No.</label>
+              <input
+                className="form-input"
+                maxLength={32}
+                value={state.certificateNo}
+                onChange={(e) => onChange('certificateNo', e.target.value)}
+              />
+              <p className="text-xs text-default-500 mt-1">Printed on the membership certificate. Leave blank to keep the current value.</p>
+            </div>
+          )}
           <div>
             <label className="block font-medium text-default-900 text-sm mb-2">RMP License No.</label>
             {/* Required: without a licence number a member never reaches the verification queue,

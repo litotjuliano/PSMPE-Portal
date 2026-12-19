@@ -1,0 +1,12 @@
+{
+  "name": "psmpe-legacy-import",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "extract": "node extract.js"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}

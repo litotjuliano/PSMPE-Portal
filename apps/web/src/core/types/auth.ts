@@ -19,6 +19,8 @@ export interface AuthResponse {
   displayName: string
   roles: Role[]
   permissions: string[]
+  /** True after a staff-assisted activation: the app forces a password change first. */
+  mustChangePassword?: boolean
 }
 
 /** Permissions that make the CMS Content area meaningful to a user (any one is enough). */
@@ -102,4 +104,6 @@ export interface AuthUser {
   roles: Role[]
   /** Snapshot from login. Absent on a session cached before this field existed - treat as none. */
   permissions?: string[]
+  /** True after a staff-assisted activation: the app forces a password change first. */
+  mustChangePassword?: boolean
 }

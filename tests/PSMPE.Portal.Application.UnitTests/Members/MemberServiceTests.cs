@@ -825,7 +825,7 @@ public class MemberServiceTests
         var payment = new RecordPaymentRequest(
             2600m, "REF-001", DateOnly.FromDateTime(DateTime.UtcNow), "uploads/proof.jpg", IncludePortalAccess: true);
 
-        var result = await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment), Guid.NewGuid(), CancellationToken.None);
+        var result = await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment, "MC000123"), Guid.NewGuid(), CancellationToken.None);
 
         Assert.True(result.Succeeded);
         Assert.True(member.HasPortalAccess);
@@ -860,7 +860,7 @@ public class MemberServiceTests
         // Amount is never validated against configured fees.
         var payment = new RecordPaymentRequest(9999m, "REF-001", today, "uploads/proof.jpg", IncludePortalAccess: true);
 
-        var result = await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment), Guid.NewGuid(), CancellationToken.None);
+        var result = await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment, "MC000123"), Guid.NewGuid(), CancellationToken.None);
 
         Assert.True(result.Succeeded);
         var created = await db.Payments.SingleAsync(p => p.MemberId == member.Id);
@@ -878,7 +878,7 @@ public class MemberServiceTests
         var service = new MemberService(db);
         var payment = new RecordPaymentRequest(500m, "REF-001", DateOnly.FromDateTime(DateTime.UtcNow), "uploads/proof.jpg");
 
-        var result = await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment), Guid.NewGuid(), CancellationToken.None);
+        var result = await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment, "MC000123"), Guid.NewGuid(), CancellationToken.None);
 
         Assert.True(result.Succeeded);
         Assert.False(member.HasPortalAccess);
@@ -1172,7 +1172,7 @@ public class MemberServiceTests
         var adminId = Guid.NewGuid();
         var payment = new RecordPaymentRequest(500m, "REF-001", DateOnly.FromDateTime(DateTime.UtcNow), "uploads/proof.jpg");
 
-        await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment), adminId, CancellationToken.None);
+        await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment, "MC000123"), adminId, CancellationToken.None);
 
         var row = Assert.Single(db.AuditLogs);
         Assert.Equal("membership.approved", row.EventType);
@@ -1192,7 +1192,7 @@ public class MemberServiceTests
         var service = new MemberService(db);
         var adminId = Guid.NewGuid();
         var payment = new RecordPaymentRequest(500m, "REF-001", DateOnly.FromDateTime(DateTime.UtcNow), "uploads/proof.jpg");
-        await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment), adminId, CancellationToken.None);
+        await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment, "MC000123"), adminId, CancellationToken.None);
 
         // Second call: the member now has an existing (accepted) payment, so pass Payment: null -
         // ApproveAsync's short-circuit on an already-approved member returns before that matters.
@@ -1209,7 +1209,7 @@ public class MemberServiceTests
         var service = new MemberService(db);
         var payment = new RecordPaymentRequest(500m, "REF-001", DateOnly.FromDateTime(DateTime.UtcNow), "uploads/proof.jpg");
 
-        await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment), Guid.NewGuid(), CancellationToken.None);
+        await service.ApproveAsync(member.Id, new ApproveMemberRequest("000123", payment, "MC000123"), Guid.NewGuid(), CancellationToken.None);
 
         Assert.Empty(db.AuditLogs);
     }

@@ -105,6 +105,12 @@ public class AccountController(UserManager<ApplicationUser> userManager) : Contr
         await userManager.ResetAccessFailedCountAsync(user);
         await userManager.SetLockoutEndDateAsync(user, null);
 
+        if (user.MustChangePassword)
+        {
+            user.MustChangePassword = false;
+            await userManager.UpdateAsync(user);
+        }
+
         return NoContent();
     }
 }

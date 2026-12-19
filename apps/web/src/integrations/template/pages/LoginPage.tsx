@@ -55,6 +55,8 @@ export const LoginPage = () => {
         } else if (err.response?.status === 403 && (err.response.data as { code?: string } | undefined)?.code === 'EMAIL_NOT_CONFIRMED') {
           setError('Please verify your email before signing in.')
           setNeedsVerification(true)
+        } else if (err.response?.status === 403 && (err.response.data as { code?: string } | undefined)?.code === 'LEGACY_UNCLAIMED') {
+          setError('This membership record hasn\'t been activated yet. Use "Claim your membership" below to set your password.')
         } else if (err.response?.status === 401) {
           setError('Invalid email or password.')
         } else if (err.response?.status === 429) {
@@ -155,6 +157,12 @@ export const LoginPage = () => {
           Don't have an account?{' '}
           <Link to="/register" className="font-semibold text-primary">
             Register
+          </Link>
+        </p>
+        <p className="text-center text-sm text-default-500 mt-2">
+          Existing PSMPE member, first time here?{' '}
+          <Link to="/claim-membership" className="font-semibold text-primary">
+            Claim your membership
           </Link>
         </p>
       </AuthSplitLayout>

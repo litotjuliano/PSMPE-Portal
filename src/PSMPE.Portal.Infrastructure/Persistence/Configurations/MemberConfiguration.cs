@@ -16,6 +16,9 @@ public class MemberConfiguration : IEntityTypeConfiguration<Member>
         // below still applies - Postgres treats NULLs as distinct, so applicants awaiting a number
         // don't conflict.
         builder.Property(m => m.MembershipNo).HasMaxLength(32);
+        // Same shape as MembershipNo: nullable, unique case-insensitively via a raw-SQL index on
+        // lower("CertificateNo") (AddMemberCertificateNo migration) - deliberately not declared here.
+        builder.Property(m => m.CertificateNo).HasMaxLength(32);
         builder.HasOne(m => m.Chapter).WithMany()
             .HasForeignKey(m => m.ChapterId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(m => m.MemberType).IsRequired().HasMaxLength(64);
@@ -31,6 +34,9 @@ public class MemberConfiguration : IEntityTypeConfiguration<Member>
         builder.Property(m => m.PrcIdVerified).IsRequired();
         builder.Property(m => m.PendingPrcLicenseNo).HasMaxLength(64);
         builder.Property(m => m.PrcVerificationRejectedReason).HasMaxLength(512);
+        builder.Property(m => m.LegacyFullName).HasMaxLength(256);
+        builder.Property(m => m.LegacyMemberClass).HasMaxLength(32);
+        builder.Property(m => m.LegacyNotes).HasMaxLength(2000);
 
         // Residence address - replaces the old single free-text Address field.
         builder.Property(m => m.HouseNo).HasMaxLength(32);

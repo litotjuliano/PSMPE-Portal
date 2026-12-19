@@ -476,4 +476,101 @@ public class AuthControllerTests : IClassFixture<CustomWebApplicationFactory>, I
         var problem = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
         Assert.True(problem.TryGetProperty("errors", out _));
     }
+
+    private async Task<(string Email, Guid UserId, string Token)> CreateUnclaimedLegacyUserAsync()
+    {
+        var email = $"{Guid.NewGuid()}@example.com";
+        using var scope = _factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = new ApplicationUser { UserName = email, Email = email, DisplayName = "Legacy", IsLegacyImport = true };
+        Assert.True((await users.CreateAsync(user)).Succeeded);
+        var token = await users.GenerateEmailConfirmationTokenAsync(user);
+        return (email, user.Id, token);
+    }
+
+    [Fact]
+    public async Task ResendVerificationEmail_ForUnclaimedLegacyAccount_ReturnsGenericOkAndSendsNothing()
+    {
+        var (email, _, _) = await CreateUnclaimedLegacyUserAsync();
+        var sender = new RecordingEmailSender();
+        var client = _factory.WithWebHostBuilder(b => b.ConfigureServices(s =>
+        {
+            s.RemoveAll<IEmailSender>();
+            s.AddSingleton<IEmailSender>(sender);
+        })).CreateClient();
+
+        var response = await client.PostAsJsonFromNewClientIpAsync("/api/auth/resend-verification-email",
+            new ResendVerificationEmailRequest(email));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ResendVerificationEmailResponse>();
+        Assert.Null(body!.DevVerificationLink);
+        Assert.Empty(sender.Recipients);
+    }
+
+    [Fact]
+    public async Task VerifyEmail_ForUnclaimedLegacyAccount_IsRejectedAndDoesNotConfirm()
+    {
+        var (email, userId, token) = await CreateUnclaimedLegacyUserAsync();
+
+        var response = await _client.PostAsJsonFromNewClientIpAsync("/api/auth/verify-email", new VerifyEmailRequest(userId, token));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var user = await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync(email);
+        Assert.False(user!.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task Login_ForUnclaimedLegacyAccount_PointsToTheClaimPage()
+    {
+        var (user, _) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+
+        var response = await _client.PostAsJsonFromNewClientIpAsync("/api/auth/login", new LoginRequest(user.Email!, "anything123A"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal("LEGACY_UNCLAIMED", body.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Register_WithUnclaimedLegacyEmail_PointsToTheClaimPage()
+    {
+        var (user, _) = await LegacyMemberTestData.CreateUnclaimedAsync(_factory.Services);
+
+        var response = await _client.PostAsJsonFromNewClientIpAsync("/api/auth/register",
+            new RegisterRequest(user.Email!, "Password123!", "Someone", DataPrivacyConsent: true));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal("LEGACY_UNCLAIMED_ACCOUNT", body.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Login_CarriesMustChangePassword_AndChangingThePasswordClearsIt()
+    {
+        var email = $"{Guid.NewGuid()}@example.com";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            // No role on purpose: a Member-role account without a Member row would be stopped by
+            // MembershipAccessMiddleware, which is not what this test is about.
+            var user = new ApplicationUser { UserName = email, Email = email, DisplayName = "Temp", EmailConfirmed = true, MustChangePassword = true };
+            await users.CreateAsync(user, "Temp1234A");
+        }
+
+        var first = await (await _client.PostAsJsonFromNewClientIpAsync("/api/auth/login", new LoginRequest(email, "Temp1234A")))
+            .Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.True(first!.MustChangePassword);
+
+        var change = new HttpRequestMessage(HttpMethod.Post, "/api/account/me/password")
+        {
+            Content = JsonContent.Create(new { currentPassword = "Temp1234A", newPassword = "NewPass123A" }),
+        }.WithBearer(first.Token);
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.SendAsync(change)).StatusCode);
+
+        var second = await (await _client.PostAsJsonFromNewClientIpAsync("/api/auth/login", new LoginRequest(email, "NewPass123A")))
+            .Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.False(second!.MustChangePassword);
+    }
 }

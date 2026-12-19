@@ -7,6 +7,7 @@ import type { Member, MembershipStatusValue } from '../types/member'
 import { describeError } from '../utils/apiError'
 import { useAuth } from '../auth/useAuth'
 import { Roles } from '../types/auth'
+import type { LegacyFilterValue } from '../types/legacy'
 import {
   ApproveApplicationWizard,
   MembersTable,
@@ -81,6 +82,7 @@ export function MembersPage() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<MembershipStatusValue | null>(null)
+  const [legacyFilter, setLegacyFilter] = useState<LegacyFilterValue | null>(null)
 
   // Debounces typing into the search box - fetchList only re-runs off `search`, not
   // `searchInput`, so a fetch fires once per pause in typing rather than per keystroke.
@@ -113,6 +115,7 @@ export function MembersPage() {
         page, pageSize: PAGE_SIZE, sortBy, sortDir, ...activeTab.filter,
         ...(tabKey === 'all' && search ? { search } : {}),
         ...(tabKey === 'all' && statusFilter !== null ? { status: statusFilter } : {}),
+        ...(tabKey === 'all' && legacyFilter ? { legacy: legacyFilter } : {}),
       })
       if (isStale()) return
       setMembers(result.items)
@@ -120,7 +123,7 @@ export function MembersPage() {
     },
     // activeTab is derived from the URL, so depending on the param itself keeps this stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [page, sortBy, sortDir, queueParam, search, statusFilter],
+    [page, sortBy, sortDir, queueParam, search, statusFilter, legacyFilter],
   )
 
   /**
@@ -177,6 +180,7 @@ export function MembersPage() {
     setSearchInput('')
     setSearch('')
     setStatusFilter(null)
+    setLegacyFilter(null)
     setSearchParams(tab.queueParam ? { queue: tab.queueParam } : {}, { replace: true })
   }
 
@@ -192,6 +196,11 @@ export function MembersPage() {
 
   const handleStatusFilterChange = (status: MembershipStatusValue | null) => {
     setStatusFilter(status)
+    setPage(1)
+  }
+
+  const handleLegacyFilterChange = (value: LegacyFilterValue | null) => {
+    setLegacyFilter(value)
     setPage(1)
   }
 
@@ -285,6 +294,8 @@ export function MembersPage() {
             onSearchInputChange={setSearchInput}
             statusFilter={statusFilter}
             onStatusFilterChange={handleStatusFilterChange}
+            legacyFilter={legacyFilter}
+            onLegacyFilterChange={handleLegacyFilterChange}
             sortBy={sortBy}
             sortDir={sortDir}
             onSortChange={handleSortChange}

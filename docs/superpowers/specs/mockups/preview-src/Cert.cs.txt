@@ -1,0 +1,55 @@
+using QuestPDF.Fluent; using QuestPDF.Helpers; using QuestPDF.Infrastructure;
+static class Cert
+{
+    public static byte[] Render(string logoPath, string secSig, string presSig, string name, string cls, string certNo, string issued)
+    {
+        const string Blue = "#1F2FD0", Red = "#C00000", Maroon = "#7A0C0C", Ink = "#111111", Serif = "Times New Roman";
+        return Document.Create(doc => doc.Page(page =>
+        {
+            page.Size(PageSizes.Letter.Landscape()); page.Margin(26); page.DefaultTextStyle(t => t.FontFamily(Serif).FontColor(Ink));
+            page.Content().Border(2.2f).BorderColor(Blue).Padding(3).Border(0.7f).BorderColor(Blue).Layers(l =>
+            {
+                l.Layer().AlignCenter().AlignMiddle().Text("PSMPE").FontSize(200).Bold().FontColor("#E8F1FA");
+                l.PrimaryLayer().PaddingHorizontal(34).PaddingVertical(22).Column(c =>
+                {
+                    c.Item().Row(r =>
+                    {
+                        r.ConstantItem(104).Image(logoPath).FitArea();
+                        r.RelativeItem().PaddingLeft(18).Column(h =>
+                        {
+                            h.Item().Text("PHILIPPINES SOCIETY OF MASTER PLUMBERS").FontSize(22).Bold().FontColor(Blue);
+                            h.Item().Text("AND PLUMBING ENGINEERS (PSMPE), INC.").FontSize(22).Bold().FontColor(Blue);
+                            h.Item().PaddingTop(2).Text("Formerly: Philippines Society of Plumbing Engineers (PSPE), Inc.").FontSize(12).Bold().FontColor(Blue);
+                            h.Item().Text("PRC - Accredited CPD Provider for Plumbing-Accreditation No. 2009-002").FontSize(13).Bold().FontColor(Red);
+                        });
+                    });
+                    c.Item().PaddingTop(18).PaddingLeft(6).Text($"NO. {certNo}").FontSize(27).Bold().FontColor(Maroon);
+                    c.Item().PaddingTop(26).PaddingHorizontal(26).AlignCenter().Text(t =>
+                    {
+                        t.AlignCenter(); t.DefaultTextStyle(s => s.FontSize(13.5f).Bold().LineHeight(1.35f));
+                        t.Span("Be it known that  "); t.Span(name).FontSize(24).FontColor(Blue).Underline(); t.Span("  is a Bonafide ");
+                        t.Span($"{cls.ToUpperInvariant()} of the Philippines Society of Master Plumbers and Plumbing Engineers with ");
+                        t.Span($"Membership Certificate No. {certNo}").Underline();
+                        t.Span(", and is entitled to all Rights and Privileges provided for in its Constitution and By-Laws.");
+                    });
+                    c.Item().PaddingTop(20).PaddingHorizontal(26).AlignCenter().Text(t =>
+                    {
+                        t.AlignCenter(); t.DefaultTextStyle(s => s.FontSize(13.5f).Bold().LineHeight(1.35f));
+                        t.Span(issued); t.Span(" at the PSMPE Office, 4/F RCDC Bldg., 154 Roosevelt Avenue, Cor. SFDM, Barangay Paraiso, Quezon City.");
+                    });
+                    c.Item().Height(14);
+                    c.Item().ExtendVertical().AlignBottom().Column(b =>
+                    {
+                        b.Item().PaddingHorizontal(30).Row(r =>
+                        {
+                            r.RelativeItem().AlignLeft().Column(s => { s.Item().AlignCenter().Height(84).Image(secSig).FitArea(); s.Item().AlignCenter().Text("MP JOENHEL T. VILLAGARCIA").FontSize(13).Bold(); s.Item().AlignCenter().Text("National Secretary").FontSize(11.5f).Italic(); });
+                            r.RelativeItem().AlignRight().Column(s => { s.Item().AlignCenter().Height(84).Image(presSig).FitArea(); s.Item().AlignCenter().Text("MP RICARDO D. TAYTAY").FontSize(13).Bold(); s.Item().AlignCenter().Text("National President").FontSize(11.5f).Italic(); });
+                        });
+                        b.Item().PaddingTop(14).AlignCenter().Text("Theme: “Master Plumbers and Plumbing Engineers: Sustaining Career Progression and Specialization Leading\nto International Standard Recognition”")
+                            .FontSize(11).Bold().Italic().FontColor(Blue).AlignCenter();
+                    });
+                });
+            });
+        })).GeneratePdf();
+    }
+}

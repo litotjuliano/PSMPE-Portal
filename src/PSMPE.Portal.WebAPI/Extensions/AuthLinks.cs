@@ -21,4 +21,8 @@ public static class AuthLinks
     /// <summary>Matches the frontend's /reset-password route (see router.tsx).</summary>
     public static string ResetPassword(IConfiguration configuration, Guid userId, string token) =>
         $"{BaseUrl(configuration)}/reset-password?userId={userId}&token={Uri.EscapeDataString(token)}";
+
+    /// <summary>Matches the frontend's /claim-account route (see router.tsx).</summary>
+    public static string LegacyClaim(IConfiguration configuration, Guid userId, string token) =>
+        $"{BaseUrl(configuration)}/claim-account?userId={userId}&token={Uri.EscapeDataString(token)}";
 }

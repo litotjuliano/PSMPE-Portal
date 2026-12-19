@@ -12,6 +12,7 @@ using PSMPE.Portal.Infrastructure;
 using PSMPE.Portal.Infrastructure.Persistence;
 using PSMPE.Portal.Infrastructure.Persistence.Seed;
 using PSMPE.Portal.WebAPI.Extensions;
+using PSMPE.Portal.WebAPI.Commands;
 using PSMPE.Portal.WebAPI.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -94,6 +95,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<PSMPE.Portal.WebAPI.Services.LegacyClaimLinkSender>();
+builder.Services.AddScoped<PSMPE.Portal.WebAPI.Extensions.AuthResponseFactory>();
 
 builder.Services.AddCors(options =>
 {
@@ -105,6 +108,13 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+// One-off admin command (see docs/legacy-import-runbook.md). Runs before the HTTP pipeline, the
+// seeding block and app.Run, so no web server or background job starts.
+if (LegacyImportCommand.IsInvocation(args))
+{
+    return await LegacyImportCommand.RunAsync(app.Services, args, Console.Out);
+}
 
 if (app.Environment.IsDevelopment())
 {
@@ -183,6 +193,7 @@ if (builder.Configuration.GetValue<bool>("Seed:Enabled"))
 }
 
 app.Run();
+return 0;
 
 // Exposed for WebApplicationFactory<Program> in integration tests.
 public partial class Program;

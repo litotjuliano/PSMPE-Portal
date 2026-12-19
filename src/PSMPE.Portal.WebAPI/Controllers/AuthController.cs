@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using PSMPE.Portal.Application.LegacyImport;
 using PSMPE.Portal.Application.Auth;
 using PSMPE.Portal.Application.Common.Interfaces;
 using PSMPE.Portal.Domain.Entities;
@@ -88,6 +89,15 @@ public class AuthController(
         var existing = await userManager.FindByEmailAsync(request.Email);
         if (existing is not null)
         {
+            if (IsUnclaimedLegacy(existing))
+            {
+                return Conflict(new
+                {
+                    message = "This email belongs to an existing PSMPE membership record. Use \"Claim your membership\" to activate it instead of registering again.",
+                    code = "LEGACY_UNCLAIMED_ACCOUNT",
+                });
+            }
+
             return Conflict(new { message = "An account with this email already exists." });
         }
 
@@ -163,12 +173,14 @@ public class AuthController(
         }
     }
 
+    private static bool IsUnclaimedLegacy(ApplicationUser user) => LegacyAccount.IsUnclaimed(user);
+
     [HttpPost("verify-email")]
     [EnableRateLimiting(RateLimitingServiceExtensions.AuthIpPolicy)]
     public async Task<ActionResult<AuthResponse>> VerifyEmail(VerifyEmailRequest request)
     {
         var user = await userManager.FindByIdAsync(request.UserId.ToString());
-        if (user is null)
+        if (user is null || IsUnclaimedLegacy(user))
         {
             return BadRequest(new { message = "Invalid verification link." });
         }
@@ -182,7 +194,7 @@ public class AuthController(
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await GetPermissionsAsync(roles);
         var (token, expiresAt) = jwtTokenGenerator.GenerateToken(user, roles, permissions);
-        return Ok(new AuthResponse(token, expiresAt, user.Email!, user.DisplayName, roles.ToList(), permissions.ToList()));
+        return Ok(new AuthResponse(token, expiresAt, user.Email!, user.DisplayName, roles.ToList(), permissions.ToList(), user.MustChangePassword));
     }
 
 [HttpPost("resend-verification-email")]
@@ -192,7 +204,7 @@ public class AuthController(
         const string genericMessage = "If an account with that email exists and isn't yet verified, a new verification email has been sent.";
 
         var user = await userManager.FindByEmailAsync(request.Email);
-        if (user is null || user.EmailConfirmed)
+        if (user is null || user.EmailConfirmed || IsUnclaimedLegacy(user))
         {
             // Don't reveal whether the account exists or is already verified.
             return Ok(new ResendVerificationEmailResponse(genericMessage));
@@ -408,6 +420,18 @@ public class AuthController(
             return Unauthorized(new { message = genericFailure });
         }
 
+        if (IsUnclaimedLegacy(user))
+        {
+            // An imported legacy record has no password yet. Saying so (instead of the generic
+            // failure) is what gets a senior member to the claim page; Register already reveals
+            // that the email exists, so this leaks nothing new.
+            return StatusCode(403, new
+            {
+                message = "This membership record hasn't been activated yet. Use \"Claim your membership\" to set your password.",
+                code = "LEGACY_UNCLAIMED",
+            });
+        }
+
         if (await userManager.IsLockedOutAsync(user))
         {
             return StatusCode(403, new { message = lockedMessage, code = "ACCOUNT_LOCKED" });
@@ -441,6 +465,6 @@ public class AuthController(
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await GetPermissionsAsync(roles);
         var (token, expiresAt) = jwtTokenGenerator.GenerateToken(user, roles, permissions);
-        return Ok(new AuthResponse(token, expiresAt, user.Email!, user.DisplayName, roles.ToList(), permissions.ToList()));
+        return Ok(new AuthResponse(token, expiresAt, user.Email!, user.DisplayName, roles.ToList(), permissions.ToList(), user.MustChangePassword));
     }
 }

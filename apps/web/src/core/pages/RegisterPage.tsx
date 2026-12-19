@@ -32,6 +32,7 @@ export function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [serverErrors, setServerErrors] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [claimEmail, setClaimEmail] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [usernameAvailability, setUsernameAvailability] = useState<UsernameAvailability>('idle')
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -61,6 +62,7 @@ export function RegisterPage() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     setError(null)
+    setClaimEmail(null)
     setServerErrors([])
 
     const nextFieldErrors: FieldErrors = {}
@@ -89,7 +91,10 @@ export function RegisterPage() {
         state: { email: response.email, devVerificationLink: response.devVerificationLink, emailSent: response.emailSent },
       })
     } catch (err) {
-      if (isAxiosError(err) && err.response?.status === 409) {
+      if (isAxiosError(err) && err.response?.status === 409 && err.response.data?.code === 'LEGACY_UNCLAIMED_ACCOUNT') {
+        setError(err.response.data.message)
+        setClaimEmail(email)
+      } else if (isAxiosError(err) && err.response?.status === 409) {
         setError(err.response.data?.message ?? 'An account with this email or username already exists.')
       } else if (isAxiosError(err) && err.response?.status === 400 && err.response.data?.errors) {
         const messages = Object.values(err.response.data.errors as Record<string, string[]>).flat()
@@ -157,6 +162,11 @@ export function RegisterPage() {
           />
 
           {error && <p className="text-sm text-danger mb-4">{error}</p>}
+          {claimEmail && (
+            <Link to={`/claim-membership?email=${encodeURIComponent(claimEmail)}`} className="block text-sm font-semibold text-primary mb-4">
+              Claim your membership instead
+            </Link>
+          )}
           {serverErrors.length > 0 && (
             <ul className="text-sm text-danger mb-4 list-disc pl-5">
               {serverErrors.map((message) => (

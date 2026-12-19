@@ -15,13 +15,16 @@ public record RegisterRequest(
 
 public record LoginRequest(string Email, string Password);
 
+/// <summary>MustChangePassword is true only after a staff-assisted activation with a temporary
+/// password; the web app then forces a password change before showing anything else.</summary>
 public record AuthResponse(
     string Token,
     DateTimeOffset ExpiresAt,
     string Email,
     string DisplayName,
     IReadOnlyList<string> Roles,
-    IReadOnlyList<string> Permissions);
+    IReadOnlyList<string> Permissions,
+    bool MustChangePassword = false);
 
 /// <summary>
 /// Registration no longer returns a usable token - the account can't be used until the email is

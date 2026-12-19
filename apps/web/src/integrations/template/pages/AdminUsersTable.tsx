@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { LuCheck, LuChevronDown, LuChevronUp, LuKeyRound, LuMail, LuPlus, LuSquarePen, LuTrash2 } from 'react-icons/lu'
 import type { GetUsersParams, UserSummary } from '../../../core/api/endpoints/adminApi'
 import { AssignableRoles, Roles, type Role } from '../../../core/types/auth'
+import { LegacyFilterOptions, type LegacyFilterValue } from '../../../core/types/legacy'
 import { ConfirmationModal } from '../components/shared/ConfirmationModal'
 import { StandardButton } from '../components/shared/StandardButton'
 
@@ -27,6 +28,8 @@ interface AdminUsersTableProps {
   onSearchInputChange?: (value: string) => void
   roleFilter?: Role[]
   onRoleFilterToggle?: (role: Role) => void
+  legacyFilter?: LegacyFilterValue | null
+  onLegacyFilterChange?: (value: LegacyFilterValue | null) => void
   onToggleRole: (userId: string, role: Role, hasRole: boolean) => void
   onDelete: (id: string) => void
   onVerifyEmail: (userId: string) => void
@@ -91,6 +94,8 @@ export const AdminUsersTable = ({
   onSearchInputChange,
   roleFilter,
   onRoleFilterToggle,
+  legacyFilter,
+  onLegacyFilterChange,
   onToggleRole,
   onDelete,
   onVerifyEmail,
@@ -166,6 +171,17 @@ export const AdminUsersTable = ({
               Clear
             </button>
           )}
+          <select
+            aria-label="Legacy records"
+            className="form-input w-auto"
+            value={legacyFilter ?? ''}
+            onChange={(e) => onLegacyFilterChange?.(e.target.value === '' ? null : (e.target.value as LegacyFilterValue))}
+          >
+            <option value="">All users</option>
+            {LegacyFilterOptions.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
+          </select>
           {canSendPasswordReset && (
             <div className="ms-auto">
               <StandardButton
@@ -176,7 +192,7 @@ export const AdminUsersTable = ({
                 loadingLabel="Sending…"
                 onClick={() => setConfirmingBulkResend(true)}
               >
-                Resend to all unverified
+                Resend to all unverified (excludes legacy)
               </StandardButton>
             </div>
           )}
@@ -211,6 +227,7 @@ export const AdminUsersTable = ({
                     // Super Admin's row) - fully read-only, changes only happen via seeding/config/
                     // direct DB, never through this screen.
                     const isSuperAdminRow = user.roles.includes(Roles.SuperAdmin)
+                    const isUnclaimedLegacy = user.isLegacyImport && !user.isLegacyClaimed
                     return (
                     <tr key={user.id} className="text-default-800 font-normal text-sm whitespace-nowrap">
                       <td className="flex py-3 px-3.5 items-center gap-3">
@@ -246,7 +263,14 @@ export const AdminUsersTable = ({
                         </div>
                       </td>
                       <td className="py-3 px-3.5">
-                        {user.emailConfirmed || isSuperAdminRow ? (
+                        {isUnclaimedLegacy ? (
+                          <span
+                            className="py-0.5 px-2.5 inline-flex items-center text-xs font-medium rounded bg-warning/10 text-warning"
+                            title="Imported from the old directory. The member activates it via Claim your membership, or staff use the Legacy membership record panel on the member page."
+                          >
+                            Legacy – not activated
+                          </span>
+                        ) : user.emailConfirmed || isSuperAdminRow ? (
                           <span className="py-0.5 px-2.5 inline-flex items-center text-xs font-medium rounded bg-success/10 text-success">
                             Verified
                           </span>
@@ -296,7 +320,7 @@ export const AdminUsersTable = ({
                               should be able to help someone back into their account, even though
                               they cannot edit or delete the record. Super Admin rows are excluded
                               because the API hides them from every other caller. */}
-                          {canSendPasswordReset && !isSuperAdminRow && !user.emailConfirmed && (
+                          {canSendPasswordReset && !isSuperAdminRow && !user.emailConfirmed && !isUnclaimedLegacy && (
                             <StandardButton variant="secondary" size="sm" icon={LuMail} onClick={() => setResendingUser(user)}>
                               {user.verificationEmailLastSentAt ? 'Resend again' : 'Resend'}
                             </StandardButton>
