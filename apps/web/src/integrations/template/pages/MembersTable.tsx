@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LuCheck, LuChevronDown, LuChevronUp, LuEye, LuPlus, LuSquarePen, LuTrash2, LuX } from 'react-icons/lu'
-import type { GetMembersParams } from '../../../core/api/endpoints/memberApi'
+import { LuCheck, LuChevronDown, LuChevronUp, LuEye, LuIdCard, LuPlus, LuSquarePen, LuTrash2, LuX } from 'react-icons/lu'
+import { memberApi, type GetMembersParams } from '../../../core/api/endpoints/memberApi'
 import { uploadApi } from '../../../core/api/endpoints/uploadApi'
 import type { Member } from '../../../core/types/member'
 import { MembershipStatus, type MembershipStatusValue } from '../../../core/types/member'
@@ -9,6 +9,7 @@ import { LegacyFilterOptions, type LegacyFilterValue } from '../../../core/types
 import { ConfirmationModal } from '../components/shared/ConfirmationModal'
 import { FilePreviewModal } from '../components/shared/FilePreviewModal'
 import { StandardButton } from '../components/shared/StandardButton'
+import { Toast, type ToastStatus } from '../components/shared/Toast'
 
 type SortableColumn = NonNullable<GetMembersParams['sortBy']>
 
@@ -130,6 +131,34 @@ export const MembersTable = ({
   const [deletingMember, setDeletingMember] = useState<Member | null>(null)
   const [rejectingId, setRejectingId] = useState<string | null>(null)
   const [previewingId, setPreviewingId] = useState<string | null>(null)
+  const [documentBusyId, setDocumentBusyId] = useState<string | null>(null)
+  const [documentStatus, setDocumentStatus] = useState<ToastStatus | null>(null)
+
+  // Only an active, current member with a Membership ID can have documents - the server enforces the same rule.
+  const canHaveDocuments = (member: Member) =>
+    member.status === MembershipStatus.Active && !member.isExpired && Boolean(member.membershipNo)
+
+  // The ID card always downloads; the certificate follows when the member has a certificate number (migrated
+  // members do not until an admin keys one in on the edit form).
+  const handleDownloadDocuments = async (member: Member) => {
+    setDocumentBusyId(member.id)
+    try {
+      await memberApi.downloadIdCard(member.id)
+      if (member.certificateNo) {
+        await memberApi.downloadCertificate(member.id)
+        setDocumentStatus({ ok: true, text: 'ID card and certificate downloaded.' })
+      } else {
+        setDocumentStatus({
+          ok: true,
+          text: 'ID card downloaded. Enter a certificate number on the member\'s edit form to get the certificate.',
+        })
+      }
+    } catch (err) {
+      setDocumentStatus({ ok: false, text: err instanceof Error ? err.message : 'Could not generate the documents.' })
+    } finally {
+      setDocumentBusyId(null)
+    }
+  }
 
   const handleReject = (reason?: string) => {
     // ConfirmationModal's reasonRequired already blocks an empty submit; this guards the type.
@@ -301,6 +330,17 @@ export const MembersTable = ({
                               </Link>
                             )
                           )}
+                          {view === 'all' && canHaveDocuments(member) && (
+                            <button
+                              onClick={() => handleDownloadDocuments(member)}
+                              disabled={documentBusyId === member.id}
+                              className="btn btn-icon size-8 hover:bg-primary/10 hover:text-primary rounded-full text-default-500 disabled:opacity-50"
+                              aria-label="Download ID card and certificate"
+                              title="Download ID card and certificate"
+                            >
+                              <LuIdCard className="size-4" />
+                            </button>
+                          )}
                           {view === 'pendingApproval' && (
                             <>
                               <StandardButton variant="success" size="sm" icon={LuCheck} onClick={() => onApprove?.(member)}>
@@ -393,6 +433,8 @@ export const MembersTable = ({
         onConfirm={(reason) => handleReject(reason)}
         onCancel={() => setRejectingId(null)}
       />
+
+      <Toast status={documentStatus} onDismiss={() => setDocumentStatus(null)} />
 
       {previewingId && (
         <FilePreviewModal

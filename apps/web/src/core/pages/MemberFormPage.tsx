@@ -18,6 +18,7 @@ import {
 const emptyState: MemberFormState = {
   userId: '',
   membershipNo: '',
+  certificateNo: '',
   firstName: '',
   middleName: '',
   lastName: '',
@@ -92,6 +93,7 @@ export function MemberFormPage() {
         setState({
           userId: member.userId,
           membershipNo: member.membershipNo ?? '',
+          certificateNo: member.certificateNo ?? '',
           firstName: member.firstName,
           middleName: member.middleName ?? '',
           lastName: member.lastName,
@@ -226,6 +228,7 @@ export function MemberFormPage() {
     } else if (id) {
       await memberApi.updateMember(id, {
         membershipNo: state.membershipNo || null,
+        certificateNo: state.certificateNo || null,
         firstName: state.firstName,
         middleName: state.middleName || null,
         lastName: state.lastName,

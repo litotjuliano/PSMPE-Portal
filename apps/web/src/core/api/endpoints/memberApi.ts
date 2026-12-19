@@ -79,6 +79,9 @@ export interface UpdateMemberRequest {
   /** Correction path for a control number mistyped at approval. Blank/omitted leaves the stored
    *  value alone - it is not a way to clear an approved member's number. */
   membershipNo?: string | null
+  /** Blank/omitted leaves the stored value alone, same as membershipNo - how an admin keys in a migrated
+   *  member's certificate number. */
+  certificateNo?: string | null
   firstName: string
   middleName: string | null
   lastName: string
@@ -222,6 +225,40 @@ export interface MemberStats {
   actionItems: { pendingApprovals: number; pendingPrcVerification: number; renewalsDueSoon: number }
 }
 
+/**
+ * Fetches a generated member document as a blob (so the request carries the bearer token) and saves it using the
+ * server-supplied file name. A failure throws an Error carrying the server's `message` - with a blob response
+ * the error body is itself a blob, so it has to be read before it can be shown to the admin.
+ */
+const downloadMemberFile = async (url: string, fallbackName: string): Promise<void> => {
+  let response
+  try {
+    response = await apiClient.get<Blob>(url, { responseType: 'blob' })
+  } catch (err) {
+    const body = (err as { response?: { data?: unknown } }).response?.data
+    if (body instanceof Blob) {
+      try {
+        const message = (JSON.parse(await body.text()) as { message?: string }).message
+        if (message) throw new Error(message)
+      } catch (parsed) {
+        if (parsed instanceof Error && !(parsed instanceof SyntaxError)) throw parsed
+      }
+    }
+    throw err
+  }
+
+  const disposition = String(response.headers['content-disposition'] ?? '')
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)
+  const objectUrl = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = objectUrl
+  link.download = match ? decodeURIComponent(match[1]) : fallbackName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(objectUrl)
+}
+
 export const memberApi = {
   getMembers: (params: GetMembersParams = {}) =>
     apiClient.get<PagedResult<Member>>('/api/members', { params }).then((res) => res.data),
@@ -251,6 +288,7 @@ export const memberApi = {
   approveMember: (
     id: string,
     membershipNo: string,
+    certificateNo: string,
     payment?: {
       amount: number
       referenceNo: string | null
@@ -258,7 +296,7 @@ export const memberApi = {
       proofStorageKey: string
       includePortalAccess: boolean
     },
-  ) => apiClient.post(`/api/members/${id}/approve`, { membershipNo, payment }).then((res) => res.data),
+  ) => apiClient.post(`/api/members/${id}/approve`, { membershipNo, certificateNo, payment }).then((res) => res.data),
 
   /** Advisory - the approve endpoint re-checks, and the database has the final say. */
   checkMembershipNoAvailability: (value: string, excludeMemberId?: string) =>
@@ -267,6 +305,12 @@ export const memberApi = {
         params: { value, excludeMemberId },
       })
       .then((res) => res.data),
+
+  /** The server re-draws the ID card JPEG from current data on every call. 400 carries a `message` for the admin. */
+  downloadIdCard: (id: string) => downloadMemberFile(`/api/members/${id}/id-card`, 'PSMPE-ID.jpg'),
+
+  /** 400 with a message when the member has no certificate number yet. */
+  downloadCertificate: (id: string) => downloadMemberFile(`/api/members/${id}/certificate`, 'PSMPE-Certificate.pdf'),
 
   submitMyProfile: (includePortalAccess?: boolean) =>
     apiClient.post('/api/members/me/submit', { includePortalAccess }).then((res) => res.data),
