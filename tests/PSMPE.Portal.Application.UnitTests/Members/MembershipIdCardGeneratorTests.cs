@@ -89,6 +89,24 @@ public class MembershipIdCardGeneratorTests
     }
 
     [Fact]
+    public void Generate_draws_a_qr_code_beside_the_name_block()
+    {
+        using var card = Decode(MembershipIdCardGenerator.Generate(Sample(idNumber: "PE0012")));
+
+        // Top-right corner panel: white background with dark QR modules, including the finder-pattern corner.
+        var dark = 0;
+        for (var x = 860; x < 980; x++)
+        {
+            for (var y = 184; y < 300; y++)
+            {
+                if (card.GetPixel(x, y).Red < 40) dark++;
+            }
+        }
+
+        Assert.True(dark > 1500, $"expected QR modules in the corner panel, found {dark} dark pixels");
+    }
+
+    [Fact]
     public void Generate_throws_for_an_id_number_the_barcode_cannot_encode()
     {
         Assert.Throws<ArgumentException>(() => MembershipIdCardGenerator.Generate(Sample(idNumber: "PÉ0012")));
