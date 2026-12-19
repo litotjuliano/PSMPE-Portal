@@ -12,8 +12,7 @@ public record IdCardData(
 /// <summary>
 /// Renders the membership ID card: a 1011x638 px JPEG (CR80, 85.6x54 mm at 300 dpi). The layout follows the
 /// owner's reference card (PSMP Membershiip Card.png, 1586x992): most drawing is done in that reference's
-/// coordinate space and scaled down, while the QR code and barcode are placed in whole device pixels so
-/// they stay crisp and scannable. The QR code and the Code 128 barcode both carry the membership ID.
+/// coordinate space and scaled down, while the barcode is placed in whole device pixels so it stays crisp and scannable. The Code 128 barcode carries the membership ID.
 /// A future redesign replaces this file only. Like ReceiptGenerator it is a pure renderer; on Linux it needs
 /// fontconfig and Liberation fonts (Arial / Arial Narrow stand-ins) - see the WebAPI Dockerfile.
 /// </summary>
@@ -30,7 +29,6 @@ public static class MembershipIdCardGenerator
     private static readonly SKColor Ink = new(0x22, 0x22, 0x22);
     private static readonly SKColor DateRed = new(0xC8, 0x16, 0x1E);
 
-    private static float X(float reference) => reference * Width / RefW;
     private static float Y(float reference) => reference * Height / RefH;
 
     /// <exception cref="ArgumentException">The ID number cannot be encoded as a Code 128-B barcode.</exception>
@@ -38,7 +36,6 @@ public static class MembershipIdCardGenerator
     {
         // Encode first so an unprintable ID fails before any drawing work.
         var bars = Code128.Encode(data.IdNumber);
-        var qr = QrMatrix.Encode(data.IdNumber);
 
         using var bitmap = new SKBitmap(Width, Height);
         using var canvas = new SKCanvas(bitmap);
@@ -52,8 +49,7 @@ public static class MembershipIdCardGenerator
         DrawBand(canvas, data.ClassLabel);
         canvas.Restore();
 
-        // Device pixels from here: whole-pixel modules keep the codes sharp.
-        DrawQr(canvas, qr);
+        // Device pixels from here: whole-pixel modules keep the bars sharp.
         DrawBarcode(canvas, bars);
         canvas.Scale(Width / RefW, Height / RefH);
         Text(canvas, "www.psmpe.com", RefW / 2, 970, 500, Ink, 31, align: SKTextAlign.Center);
@@ -212,7 +208,7 @@ public static class MembershipIdCardGenerator
 
     private static void DrawFields(SKCanvas canvas, IdCardData data)
     {
-        // Values stop short of the QR code at the right (reference x 1344).
+        //
         Row(canvas, "LAST NAME", data.LastName.ToUpperInvariant(), 328);
         Row(canvas, "FIRST NAME", data.FirstName.ToUpperInvariant(), 388);
         Row(canvas, "MIDDLE NAME", (data.MiddleName ?? string.Empty).ToUpperInvariant(), 450);
@@ -231,7 +227,7 @@ public static class MembershipIdCardGenerator
     private static void Row(SKCanvas canvas, string label, string value, float baseline)
     {
         Label(canvas, label, baseline);
-        Text(canvas, value, 792, baseline + 7, 530, SKColors.Black, 58);
+        Text(canvas, value, 792, baseline + 7, 650, SKColors.Black, 58);
     }
 
     private static void Label(SKCanvas canvas, string label, float baseline)
@@ -270,36 +266,6 @@ public static class MembershipIdCardGenerator
         }
 
         Text(canvas, classLabel.ToUpperInvariant(), RefW / 2, 805, 1480, SKColors.White, 100, align: SKTextAlign.Center);
-    }
-
-    /// <summary>QR code of the membership ID in the free corner beside the name block, on a white panel.
-    /// Whole-pixel modules, a 2-module quiet margin on the panel (the pale card around it adds the rest).</summary>
-    private static void DrawQr(SKCanvas canvas, bool[][] qr)
-    {
-        var n = qr.Length;
-        var right = X(1540);
-        var top = Y(280);
-        var room = (int)Math.Min(Y(476) - top, 130);
-        var module = Math.Max(2, room / (n + 4));
-        var panel = (n + 4) * module;
-        var left = right - panel;
-
-        using var white = new SKPaint { Color = SKColors.White };
-        using var edge = new SKPaint { Color = new SKColor(0xC9, 0xD3, 0xE6), Style = SKPaintStyle.Stroke, StrokeWidth = 1 };
-        canvas.DrawRect(left, top, panel, panel, white);
-        canvas.DrawRect(left + 0.5f, top + 0.5f, panel - 1, panel - 1, edge);
-
-        using var black = new SKPaint { Color = SKColors.Black };
-        for (var row = 0; row < n; row++)
-        {
-            for (var col = 0; col < n; col++)
-            {
-                if (qr[row][col])
-                {
-                    canvas.DrawRect(left + (col + 2) * module, top + (row + 2) * module, module, module, black);
-                }
-            }
-        }
     }
 
     private static void DrawBarcode(SKCanvas canvas, string bars)
