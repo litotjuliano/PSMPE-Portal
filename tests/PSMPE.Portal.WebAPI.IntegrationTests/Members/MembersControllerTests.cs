@@ -101,13 +101,15 @@ public class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>
     /// Most approval tests are about the Membership ID rules rather than the money, so the details
     /// live here instead of being restated in each of them.
     /// </summary>
-    private static ApproveMemberRequest ApproveWithPayment(string membershipNo) => new(
+    // A Certificate No. is required to approve; unique per call so tests never collide on it.
+    private static ApproveMemberRequest ApproveWithPayment(string membershipNo, string? certificateNo = null) => new(
         membershipNo,
         new RecordPaymentRequest(
             Amount: 1700m,
             ReferenceNo: "REF-TEST",
             PaidOn: DateOnly.FromDateTime(DateTime.UtcNow),
-            ProofStorageKey: "test/proof.jpg"));
+            ProofStorageKey: "test/proof.jpg"),
+        certificateNo ?? $"MC-{Guid.NewGuid():N}"[..16]);
 
     private static CreateMemberRequest BuildCreateRequest(Guid userId, string? membershipNo = null) => new(
         UserId: userId,
