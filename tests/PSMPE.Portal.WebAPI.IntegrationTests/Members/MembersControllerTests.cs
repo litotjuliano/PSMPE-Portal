@@ -27,7 +27,7 @@ namespace PSMPE.Portal.WebAPI.IntegrationTests.Members;
 /// same convention as AdminControllerTests. CreateController(...) sets a ControllerContext with
 /// a NameIdentifier claim for the /me endpoints, which read User directly.
 /// </summary>
-public class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>, IAsyncLifetime
+public partial class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>, IAsyncLifetime
 {
     private readonly CustomWebApplicationFactory _factory;
     private readonly IServiceScope _scope;
@@ -60,11 +60,11 @@ public class MembersControllerTests : IClassFixture<CustomWebApplicationFactory>
         return Task.CompletedTask;
     }
 
-    private MembersController CreateController(Guid? callerId = null, IEmailSender? emailSender = null)
+    private MembersController CreateController(Guid? callerId = null, IEmailSender? emailSender = null, IMembershipDocumentService? documents = null)
     {
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, (callerId ?? Guid.NewGuid()).ToString()) };
         var httpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth")) };
-        return new MembersController(_memberService, _memberUploadService, _memberCertificateService, _userManager, emailSender ?? _emailSender, _paymentService, _eventService, NullLogger<MembersController>.Instance)
+        return new MembersController(_memberService, _memberUploadService, _memberCertificateService, _userManager, emailSender ?? _emailSender, _paymentService, _eventService, documents ?? _scope.ServiceProvider.GetRequiredService<IMembershipDocumentService>(), NullLogger<MembersController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext }
         };

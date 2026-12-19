@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<IChapterService, ChapterService>();
         services.AddScoped<IMemberService, MemberService>();
         services.AddScoped<IMemberUploadService, MemberUploadService>();
+        services.AddScoped<IMembershipDocumentService, MembershipDocumentService>();
         services.AddScoped<IMemberCertificateService, MemberCertificateService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IPaymentExportService, PaymentExportService>();
