@@ -27,6 +27,7 @@ public class MembershipDocumentRulesTests
             RenewalDueDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(200),
             MembershipNo = "PE0001",
             CertificateNo = "MC0001",
+            CertificateIssuedOn = new DateOnly(2026, 11, 23),
         };
         tweak?.Invoke(member);
         db.Members.Add(member);
@@ -68,6 +69,15 @@ public class MembershipDocumentRulesTests
         var dto = await DtoAsync(m => m.MembershipNo = number);
 
         Assert.Equal("This member has no Membership ID yet.", MembershipDocumentRules.IdCardBlocker(dto));
+    }
+
+    [Fact]
+    public async Task CertificateBlocker_requires_an_issue_date()
+    {
+        var dto = await DtoAsync(m => m.CertificateIssuedOn = null);
+
+        Assert.Null(MembershipDocumentRules.IdCardBlocker(dto));
+        Assert.Equal("Enter the certificate issue date on the member's edit form first.", MembershipDocumentRules.CertificateBlocker(dto));
     }
 
     [Theory]
@@ -140,19 +150,18 @@ public class MembershipDocumentRulesTests
     [InlineData(31, "31st")]
     public void OrdinalIssueDate_uses_the_right_suffix(int day, string ordinal)
     {
-        var issued = new DateTimeOffset(2026, 12, day, 9, 0, 0, TimeSpan.FromHours(8)); // 09:00 Manila
+        var issued = new DateOnly(2026, 12, day);
 
         Assert.Equal($"Issued this {ordinal} day of December, 2026", MembershipDocumentRules.OrdinalIssueDate(issued));
     }
 
     [Fact]
-    public void Dates_derived_from_ApprovedAt_use_the_Philippine_calendar_day()
+    public void ManilaDate_uses_the_Philippine_calendar_day()
     {
-        // 20:00 UTC on 23 Nov is already 24 Nov in Manila (UTC+8, no DST) - the day a member would expect.
-        var approvedAt = new DateTimeOffset(2026, 11, 23, 20, 0, 0, TimeSpan.Zero);
+        // 20:00 UTC on 23 Nov is already 24 Nov in Manila (UTC+8, no DST) - the day an admin would expect as "today".
+        var instant = new DateTimeOffset(2026, 11, 23, 20, 0, 0, TimeSpan.Zero);
 
-        Assert.Equal("Issued this 24th day of November, 2026", MembershipDocumentRules.OrdinalIssueDate(approvedAt));
-        Assert.Equal(new DateOnly(2026, 11, 24), MembershipDocumentRules.ManilaDate(approvedAt));
+        Assert.Equal(new DateOnly(2026, 11, 24), MembershipDocumentRules.ManilaDate(instant));
         Assert.Null(MembershipDocumentRules.ManilaDate(null));
     }
 }

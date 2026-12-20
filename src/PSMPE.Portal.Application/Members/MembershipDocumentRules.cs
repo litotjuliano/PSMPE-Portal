@@ -24,11 +24,11 @@ public static class MembershipDocumentRules
         return string.IsNullOrWhiteSpace(m.MembershipNo) ? "This member has no Membership ID yet." : null;
     }
 
-    /// <summary>As <see cref="IdCardBlocker"/>, plus the certificate number - blank for migrated members until typed.</summary>
+    /// <summary>As <see cref="IdCardBlocker"/>, plus the certificate number and issue date - blank for migrated members until typed.</summary>
     public static string? CertificateBlocker(MemberDto m) =>
-        IdCardBlocker(m) ?? (string.IsNullOrWhiteSpace(m.CertificateNo)
-            ? "Enter the certificate number on the member's edit form first."
-            : null);
+        IdCardBlocker(m)
+        ?? (string.IsNullOrWhiteSpace(m.CertificateNo) ? "Enter the certificate number on the member's edit form first." : null)
+        ?? (m.CertificateIssuedOn is null ? "Enter the certificate issue date on the member's edit form first." : null);
 
     /// <summary>Migrated members keep the class from the Excel directory; portal registrations are Regular Members.</summary>
     public static string ClassLabel(MemberDto m) =>
@@ -62,10 +62,9 @@ public static class MembershipDocumentRules
     public static DateOnly? ManilaDate(DateTimeOffset? instant) =>
         instant is null ? null : DateOnly.FromDateTime(instant.Value.ToOffset(Manila).DateTime);
 
-    /// <summary>"Issued this 23rd day of November, 2026" - the certificate's issue line, in Philippine time.</summary>
-    public static string OrdinalIssueDate(DateTimeOffset issuedAt)
+    /// <summary>"Issued this 23rd day of November, 2026" - the certificate's issue line, from the admin-entered date.</summary>
+    public static string OrdinalIssueDate(DateOnly d)
     {
-        var d = issuedAt.ToOffset(Manila);
         var suffix = (d.Day % 100) is >= 11 and <= 13
             ? "th"
             : (d.Day % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };

@@ -43,7 +43,7 @@ public class CertificateNoTests
         Assert.Equal("Associate", dto.LegacyMemberClass);
     }
 
-    private static UpdateMemberRequest BuildUpdate(string? certificateNo) => new(
+    private static UpdateMemberRequest BuildUpdate(string? certificateNo, DateOnly? issuedOn = null) => new(
         FirstName: "Juan", MiddleName: null, LastName: "Dela Cruz", Suffix: null, Birthdate: null, Gender: null, CivilStatus: null,
         EducationLevel: null, SchoolName: null, CourseYearGraduated: null, SpecifiedProfession: null, MobileNumber: null,
         HouseNo: null, Street: null, Barangay: null, CityMunicipality: null, Province: null, ZipCode: null, Country: null,
@@ -53,7 +53,7 @@ public class CertificateNoTests
         ChapterId: TestChapters.Ncr, ChapterYear: null, ChapterPosition: null,
         EmploymentStatus: null, Company: null, Position: null, BusinessAddress: null, YearsOfPractice: null, Specialization: null, Skills: null,
         MemberType: MemberTypes.Regular, Status: MembershipStatus.Active, RenewalDueDate: null, NationalDuesReferenceNo: null,
-        MembershipNo: null, CertificateNo: certificateNo);
+        MembershipNo: null, CertificateNo: certificateNo, CertificateIssuedOn: issuedOn);
 
     private static async Task<Member> SeedAsync(TestDbContext db, string? certificateNo = null)
     {
@@ -177,6 +177,89 @@ public class CertificateNoTests
         Assert.False(result.Succeeded);
         Assert.Equal(ResultErrorType.Conflict, result.ErrorType);
         Assert.Null((await db.Members.SingleAsync(m => m.Id == member.Id)).ApprovedAt);
+    }
+
+    private static DateOnly TodayManila() => MembershipDocumentRules.ManilaDate(DateTimeOffset.UtcNow)!.Value;
+
+    [Fact]
+    public async Task Update_sets_CertificateIssuedOn_and_the_DTO_exposes_it()
+    {
+        using var db = TestDbContext.CreateInMemory();
+        var member = await SeedAsync(db);
+
+        var result = await new MemberService(db).UpdateAsync(member.Id, BuildUpdate(null, new DateOnly(2026, 11, 23)));
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal(new DateOnly(2026, 11, 23), (await new MemberService(db).GetByIdAsync(member.Id))!.CertificateIssuedOn);
+    }
+
+    [Fact]
+    public async Task Update_without_an_issue_date_leaves_the_existing_one()
+    {
+        using var db = TestDbContext.CreateInMemory();
+        var member = BuildMember();
+        member.CertificateIssuedOn = new DateOnly(2026, 1, 5);
+        db.Members.Add(member);
+        await db.SaveChangesAsync();
+
+        var result = await new MemberService(db).UpdateAsync(member.Id, BuildUpdate(null));
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal(new DateOnly(2026, 1, 5), (await db.Members.SingleAsync()).CertificateIssuedOn);
+    }
+
+    [Fact]
+    public async Task Update_rejects_a_future_issue_date()
+    {
+        using var db = TestDbContext.CreateInMemory();
+        var member = await SeedAsync(db);
+
+        var result = await new MemberService(db).UpdateAsync(member.Id, BuildUpdate(null, TodayManila().AddDays(2)));
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ResultErrorType.Validation, result.ErrorType);
+        Assert.Null((await db.Members.SingleAsync()).CertificateIssuedOn);
+    }
+
+    [Fact]
+    public async Task Approve_stores_the_supplied_issue_date()
+    {
+        using var db = TestDbContext.CreateInMemory();
+        var member = await SeedSubmittedAsync(db);
+
+        var result = await new MemberService(db).ApproveAsync(
+            member.Id, new ApproveMemberRequest("PE0100", Payment(), "MC0100", new DateOnly(2026, 11, 20)), Guid.NewGuid());
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal(new DateOnly(2026, 11, 20), (await db.Members.SingleAsync()).CertificateIssuedOn);
+    }
+
+    [Fact]
+    public async Task Approve_defaults_the_issue_date_to_today_in_Manila()
+    {
+        using var db = TestDbContext.CreateInMemory();
+        var member = await SeedSubmittedAsync(db);
+
+        var result = await new MemberService(db).ApproveAsync(
+            member.Id, new ApproveMemberRequest("PE0100", Payment(), "MC0100"), Guid.NewGuid());
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal(TodayManila(), (await db.Members.SingleAsync()).CertificateIssuedOn);
+    }
+
+    [Fact]
+    public async Task Approve_rejects_a_future_issue_date_and_changes_nothing()
+    {
+        using var db = TestDbContext.CreateInMemory();
+        var member = await SeedSubmittedAsync(db);
+
+        var result = await new MemberService(db).ApproveAsync(
+            member.Id, new ApproveMemberRequest("PE0100", Payment(), "MC0100", TodayManila().AddDays(2)), Guid.NewGuid());
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ResultErrorType.Validation, result.ErrorType);
+        Assert.Null((await db.Members.SingleAsync()).ApprovedAt);
+        Assert.Empty(db.Payments);
     }
 
     [Fact]

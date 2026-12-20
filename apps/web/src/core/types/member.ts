@@ -90,6 +90,7 @@ export interface Member {
   membershipNo: string | null
   /** Typed by an admin at approval; null for migrated members until an admin keys it in on the edit form. */
   certificateNo: string | null
+  certificateIssuedOn: string | null
   /** Membership class from the legacy Excel directory (Full, Associate, ...); null for portal registrations. */
   legacyMemberClass: string | null
   prcLicenseNo: string | null

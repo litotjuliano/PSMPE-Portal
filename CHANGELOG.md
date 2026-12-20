@@ -17,6 +17,9 @@ running app's own footer/"What's New" card get their copy from (`apps/web/src/co
 - A Certificate No. field. It is typed in when approving a membership (alongside the Membership ID) and can be
   entered later on a member's edit form - this is how members migrated from the old directory, who have no
   certificate number yet, get theirs. Their certificate can be downloaded once it is entered.
+- A Certificate Issue Date field next to the Certificate No. It is filled in when approving a membership (it
+  starts as today and can be changed) and can be set later on a member's edit form. The certificate prints this
+  date, so it no longer changes between downloads; a certificate needs both the number and the date.
 
 ## [1.5.3] - 2026-11-27
 
