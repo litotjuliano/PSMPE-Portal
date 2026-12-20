@@ -12,6 +12,9 @@ import { StandardButton } from './StandardButton'
 
 const MAX_LENGTH = 32
 
+// Philippine calendar day (UTC+8, no DST) - the server's "today" for the issue-date default and future check.
+const manilaToday = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)
+
 /** Long enough that a normal typing burst is one request, short enough to feel immediate. */
 const CHECK_DEBOUNCE_MS = 350
 
@@ -51,6 +54,7 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
   const [verified, setVerified] = useState(false)
   const [membershipNo, setMembershipNo] = useState('')
   const [certificateNo, setCertificateNo] = useState('')
+  const [issueDate, setIssueDate] = useState(manilaToday)
   const [availability, setAvailability] = useState<AvailabilityStatus>('idle')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -92,6 +96,7 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
     setStep(alreadyVerified ? STEP_PAYMENT : STEP_RMP)
     setMembershipNo('')
     setCertificateNo('')
+    setIssueDate(manilaToday())
     setAvailability('idle')
     setBusy(false)
     setError(null)
@@ -208,7 +213,7 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
       // One request: admits the member and accepts the registration payment together, so there
       // is no moment where they are approved but unpaid. The payment block is sent only when the
       // member had none on record - supplying it otherwise is rejected server-side.
-      await memberApi.approveMember(member.id, trimmed, trimmedCertificateNo, existingPayment ? undefined : {
+      await memberApi.approveMember(member.id, trimmed, trimmedCertificateNo, issueDate, existingPayment ? undefined : {
         amount: Number(amount),
         referenceNo: referenceNo.trim() || null,
         paidOn,
@@ -229,7 +234,7 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
 
   // The certificate number is typed alongside the Membership ID and is required - the server enforces it too.
   const canContinueFromId =
-    Boolean(trimmed) && !tooLong && availability !== 'taken' && Boolean(trimmedCertificateNo) && !certificateTooLong
+    Boolean(trimmed) && !tooLong && availability !== 'taken' && Boolean(trimmedCertificateNo) && !certificateTooLong && Boolean(issueDate)
 
   // Either the member already has a payment to review, or the admin has entered a valid one.
   const recordedAmount = Number(amount)
@@ -545,6 +550,20 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
                   <p className="text-xs mt-1 text-danger font-medium">Certificate No. must be {MAX_LENGTH} characters or fewer.</p>
                 )}
               </div>
+              <div>
+                <label htmlFor="wizard-certificate-issue-date" className="block font-medium text-default-900 text-sm mb-2">
+                  Certificate Issue Date
+                </label>
+                <input
+                  id="wizard-certificate-issue-date"
+                  type="date"
+                  className="form-input"
+                  value={issueDate}
+                  max={manilaToday()}
+                  onChange={(e) => setIssueDate(e.target.value)}
+                />
+                <p className="text-xs text-default-500 mt-1">Printed on the certificate. Defaults to today.</p>
+              </div>
             </div>
           )}
 
@@ -572,6 +591,10 @@ export const ApproveApplicationWizard = ({ member, onApproved, onCancel }: Appro
                 <div>
                   <dt className="font-medium text-default-900 mb-1">Certificate No.</dt>
                   <dd className="font-semibold text-default-800">{trimmedCertificateNo}</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-default-900 mb-1">Certificate Issue Date</dt>
+                  <dd className="font-semibold text-default-800">{issueDate}</dd>
                 </div>
                 <div>
                   <dt className="font-medium text-default-900 mb-1">Payment</dt>

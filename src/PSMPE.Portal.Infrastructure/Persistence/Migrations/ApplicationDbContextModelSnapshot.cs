@@ -748,6 +748,9 @@ namespace PSMPE.Portal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
+                    b.Property<DateOnly?>("CertificateIssuedOn")
+                        .HasColumnType("date");
+
                     b.Property<string>("CertificateNo")
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");

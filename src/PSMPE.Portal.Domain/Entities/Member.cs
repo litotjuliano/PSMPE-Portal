@@ -71,6 +71,11 @@ public class Member : BaseEntity
     /// migrated members until an admin keys it in on the edit form; the Excel migration carried none.</summary>
     public string? CertificateNo { get; set; }
 
+    /// <summary>The date printed on the certificate ("Issued this 23rd day of November, 2026"). Entered by an
+    /// administrator at approval (defaults to today, Manila) or on the edit form for migrated members. Never
+    /// derived from ApprovedAt, so the printout cannot drift between downloads.</summary>
+    public DateOnly? CertificateIssuedOn { get; set; }
+
     /// <summary>Displayed to applicants as "RMP License No." (Registered Master Plumber) - same
     /// field/workflow as before, only the user-facing label changed; internal naming stays PRC*
     /// throughout the codebase.</summary>

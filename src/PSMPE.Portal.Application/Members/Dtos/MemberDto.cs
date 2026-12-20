@@ -78,7 +78,8 @@ public record MemberDto(
     bool IsLegacyImport = false,
     bool IsLegacyClaimed = false,
     string? LegacyMemberClass = null,
-    string? CertificateNo = null);
+    string? CertificateNo = null,
+    DateOnly? CertificateIssuedOn = null);
 
 /// <summary>
 /// Admin-only: creates a Member profile for an existing user. MembershipNo is optional - PSMPE
@@ -197,7 +198,8 @@ public record UpdateMemberRequest(
     string? MembershipNo = null,
     /// <summary>Same rule as MembershipNo: blank means "not supplied", never "clear it". How an admin keys in
     /// the certificate number of a migrated member, who has none.</summary>
-    string? CertificateNo = null);
+    string? CertificateNo = null,
+    DateOnly? CertificateIssuedOn = null);
 
 /// <summary>
 /// Self-service: no Status or MembershipNo - both are admin/business-controlled, not editable by
@@ -284,7 +286,7 @@ public record PrcVerificationHistoryDto(
 /// </summary>
 /// <para><paramref name="CertificateNo"/> is typed by the admin alongside the Membership ID and is required to
 /// approve (ApproveAsync enforces it); it is trailing-optional only so older callers still compile.</para>
-public record ApproveMemberRequest(string MembershipNo, RecordPaymentRequest? Payment = null, string? CertificateNo = null);
+public record ApproveMemberRequest(string MembershipNo, RecordPaymentRequest? Payment = null, string? CertificateNo = null, DateOnly? CertificateIssuedOn = null);
 
 /// <summary>Payment details entered by an admin on a member's behalf - the walk-in path, which is
 /// also the paper-form-intake path.</summary>

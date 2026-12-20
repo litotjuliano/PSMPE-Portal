@@ -40,6 +40,7 @@ export interface MemberFormState {
   userId: string
   membershipNo: string
   certificateNo: string
+  certificateIssuedOn: string
   firstName: string
   middleName: string
   lastName: string
@@ -514,6 +515,19 @@ export const MemberFormCard = ({
                 onChange={(e) => onChange('certificateNo', e.target.value)}
               />
               <p className="text-xs text-default-500 mt-1">Printed on the membership certificate. Leave blank to keep the current value.</p>
+            </div>
+          )}
+          {!isNew && (
+            <div>
+              <label className="block font-medium text-default-900 text-sm mb-2">Certificate Issue Date</label>
+              <input
+                type="date"
+                className="form-input"
+                max={new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10)}
+                value={state.certificateIssuedOn}
+                onChange={(e) => onChange('certificateIssuedOn', e.target.value)}
+              />
+              <p className="text-xs text-default-500 mt-1">The date printed on the certificate. Required to download it.</p>
             </div>
           )}
           <div>
