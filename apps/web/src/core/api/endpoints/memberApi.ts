@@ -82,6 +82,8 @@ export interface UpdateMemberRequest {
   /** Blank/omitted leaves the stored value alone, same as membershipNo - how an admin keys in a migrated
    *  member's certificate number. */
   certificateNo?: string | null
+  /** yyyy-MM-dd; omitted leaves the stored date alone. Printed on the certificate. Not in the future. */
+  certificateIssuedOn?: string | null
   firstName: string
   middleName: string | null
   lastName: string
@@ -289,6 +291,7 @@ export const memberApi = {
     id: string,
     membershipNo: string,
     certificateNo: string,
+    certificateIssuedOn: string,
     payment?: {
       amount: number
       referenceNo: string | null
@@ -296,7 +299,7 @@ export const memberApi = {
       proofStorageKey: string
       includePortalAccess: boolean
     },
-  ) => apiClient.post(`/api/members/${id}/approve`, { membershipNo, certificateNo, payment }).then((res) => res.data),
+  ) => apiClient.post(`/api/members/${id}/approve`, { membershipNo, certificateNo, certificateIssuedOn, payment }).then((res) => res.data),
 
   /** Advisory - the approve endpoint re-checks, and the database has the final say. */
   checkMembershipNoAvailability: (value: string, excludeMemberId?: string) =>

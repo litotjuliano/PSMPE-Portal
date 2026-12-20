@@ -115,7 +115,7 @@ public partial class MembershipDocumentService(
         var settings = await CertificateSettings.GetAsync(db, cancellationToken);
         return MembershipCertificateGenerator.Generate(new CertificateData(
             MembershipDocumentRules.CertificateName(member), MembershipDocumentRules.ClassLabel(member),
-            member.CertificateNo!.Trim(), MembershipDocumentRules.OrdinalIssueDate(member.ApprovedAt ?? DateTimeOffset.UtcNow), settings));
+            member.CertificateNo!.Trim(), MembershipDocumentRules.OrdinalIssueDate(member.CertificateIssuedOn!.Value), settings));
     }
 
     /// <summary>The stored copy is a convenience; failing to store it must never stop the download.</summary>

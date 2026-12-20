@@ -128,6 +128,18 @@ public partial class MembersControllerTests
     }
 
     [Fact]
+    public async Task Certificate_400_with_enter_date_message_for_member_without_issue_date()
+    {
+        var member = await CreateApprovedMemberAsync();
+        await ChangeMemberAsync(member.Id, m => m.CertificateIssuedOn = null);
+
+        var result = await CreateController().GetMemberCertificate(member.Id, CancellationToken.None);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Contains("certificate issue date", bad.Value!.ToString());
+    }
+
+    [Fact]
     public async Task IdCard_still_works_for_migrated_member_without_CertificateNo()
     {
         var member = await CreateApprovedMemberAsync();

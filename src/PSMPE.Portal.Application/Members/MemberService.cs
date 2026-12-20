@@ -93,7 +93,7 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
         m.MemberType,
         m.Status, m.RenewalDueDate, m.HasPortalAccess, m.NationalDuesReferenceNo, m.ApprovedAt, m.SubmittedAt,
         ComputeIsInGracePeriod(m, gracePeriodDays), ComputeIsExpired(m, gracePeriodDays), m.CreatedAt, m.UpdatedAt,
-        m.User.IsLegacyImport, m.User.LegacyClaimedAt is not null, m.LegacyMemberClass, m.CertificateNo);
+        m.User.IsLegacyImport, m.User.LegacyClaimedAt is not null, m.LegacyMemberClass, m.CertificateNo, m.CertificateIssuedOn);
 
     public async Task<PagedResult<MemberDto>> GetAllAsync(
         int page, int pageSize, string sortBy, string sortDir, MembershipStatus? status,
@@ -467,6 +467,16 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             member.CertificateNo = certificateNo;
         }
 
+        if (request.CertificateIssuedOn is { } issuedOn)
+        {
+            if (issuedOn > MembershipDocumentRules.ManilaDate(DateTimeOffset.UtcNow)!.Value)
+            {
+                return Result.Failure("Certificate issue date cannot be in the future.");
+            }
+
+            member.CertificateIssuedOn = issuedOn;
+        }
+
         member.FirstName = request.FirstName;
         member.MiddleName = request.MiddleName;
         member.LastName = request.LastName;
@@ -600,6 +610,14 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             return Result.Conflict($"Certificate No. '{certificateNo}' is already in use.");
         }
 
+        // Defaults to today (Manila) when the admin leaves it out; checked here, with the number, so a bad date changes nothing.
+        var today = MembershipDocumentRules.ManilaDate(DateTimeOffset.UtcNow)!.Value;
+        var issuedOn = request.CertificateIssuedOn ?? today;
+        if (issuedOn > today)
+        {
+            return Result.Failure("Certificate issue date cannot be in the future.");
+        }
+
         var paymentResult = await ResolveRegistrationPaymentAsync(member, request.Payment, cancellationToken);
         if (!paymentResult.Succeeded)
         {
@@ -608,6 +626,7 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
 
         member.MembershipNo = trimmed;
         member.CertificateNo = certificateNo;
+        member.CertificateIssuedOn = issuedOn;
         member.ApprovedAt = DateTimeOffset.UtcNow;
         member.UpdatedAt = DateTimeOffset.UtcNow;
 
@@ -622,7 +641,7 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             ActorUserId = decidedByUserId,
             TargetType = "Member",
             TargetId = member.Id,
-            Metadata = JsonSerializer.Serialize(new { membershipNo = trimmed, certificateNo }),
+            Metadata = JsonSerializer.Serialize(new { membershipNo = trimmed, certificateNo, certificateIssuedOn = issuedOn }),
         });
 
         await db.SaveChangesAsync(cancellationToken);
