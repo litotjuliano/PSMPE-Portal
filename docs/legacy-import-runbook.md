@@ -74,7 +74,7 @@ Repeat without `--dry-run`. **`--mask-emails` is mandatory on staging** so no re
 emailed from it.
 
 ## 4. Production
-**Run the production import only after the release containing the claim flow (Plan 2) is deployed — that release also starts storing data-protection keys in the database, which invalidates links issued before it once. After the import, announce the *Claim your membership* page (`/claim-membership`) to members.**
+**Run the production import only after the release containing the claim flow (Plan 2) is deployed — that release also starts storing data-protection keys in the database, which invalidates links issued before it once. After the import, set `SHOW_CLAIM_LINK` to `true` in `LoginPage.tsx` (the Login link is hidden until then), release, and announce the *Claim your membership* page (`/claim-membership`) to members.**
 
 Use the full compose pattern from §3 with the production project name and compose files.
 

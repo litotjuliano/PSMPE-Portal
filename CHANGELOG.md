@@ -10,7 +10,7 @@ running app's own footer/"What's New" card get their copy from (`apps/web/src/co
 
 ### Added
 
-- Administrators can download a sharp, print-ready membership ID card (JPEG) and membership certificate (PDF)
+- Approval, Admin and Super Admin users can download a sharp, print-ready membership ID card (JPEG) and membership certificate (PDF)
   for any active member from the Members list. Both are drawn fresh from the member's current details, and a
   copy is saved when a membership is approved.
   The ID card follows the PSMPE reference design, with a barcode generated from each member's Membership ID.
