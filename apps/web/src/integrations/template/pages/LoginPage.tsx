@@ -12,6 +12,9 @@ import { authApi } from '../../../core/api/endpoints/authApi'
  * are set (dev/Testing only) - matches the repo's .env.example defaults. Keep in sync with
  * src/PSMPE.Portal.Infrastructure/Persistence/Seed/IdentitySeeder.cs if those values change.
  */
+// Off until the old members are imported - there is nothing to claim before that. See docs/legacy-import-runbook.md.
+const SHOW_CLAIM_LINK: boolean = false
+
 const DEV_SEED_ACCOUNTS = [
   { role: 'Super Admin', email: 'admin@psmpe.local', password: 'ChangeMe123!' },
   { role: 'Admin', email: 'admin.user@psmpe.local', password: 'ChangeMe123!' },
@@ -159,12 +162,14 @@ export const LoginPage = () => {
             Register
           </Link>
         </p>
-        <p className="text-center text-sm text-default-500 mt-2">
-          Existing PSMPE member, first time here?{' '}
-          <Link to="/claim-membership" className="font-semibold text-primary">
-            Claim your membership
-          </Link>
-        </p>
+        {SHOW_CLAIM_LINK && (
+          <p className="text-center text-sm text-default-500 mt-2">
+            Existing PSMPE member, first time here?{' '}
+            <Link to="/claim-membership" className="font-semibold text-primary">
+              Claim your membership
+            </Link>
+          </p>
+        )}
       </AuthSplitLayout>
 
       {import.meta.env.DEV && (

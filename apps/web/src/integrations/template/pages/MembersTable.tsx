@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { LuAward, LuCheck, LuChevronDown, LuChevronUp, LuEye, LuIdCard, LuPlus, LuSquarePen, LuTrash2, LuX } from 'react-icons/lu'
 import { memberApi, type GetMembersParams } from '../../../core/api/endpoints/memberApi'
 import { uploadApi } from '../../../core/api/endpoints/uploadApi'
+import { useAuth } from '../../../core/auth/useAuth'
+import { Roles } from '../../../core/types/auth'
 import type { Member } from '../../../core/types/member'
 import { MembershipStatus, type MembershipStatusValue } from '../../../core/types/member'
 import { LegacyFilterOptions, type LegacyFilterValue } from '../../../core/types/legacy'
@@ -134,9 +136,12 @@ export const MembersTable = ({
   const [documentBusyId, setDocumentBusyId] = useState<string | null>(null)
   const [documentStatus, setDocumentStatus] = useState<ToastStatus | null>(null)
 
-  // Only an active, current member with a Membership ID can have documents - the server enforces the same rule.
+  // Printing is for Approval and admins only (not members or other staff), and only for an active, current member
+  // with a Membership ID - the server enforces both.
+  const { user } = useAuth()
+  const canPrintDocuments = [Roles.Approval, Roles.Admin, Roles.SuperAdmin].some((role) => user?.roles.includes(role))
   const canHaveDocuments = (member: Member) =>
-    member.status === MembershipStatus.Active && !member.isExpired && Boolean(member.membershipNo)
+    canPrintDocuments && member.status === MembershipStatus.Active && !member.isExpired && Boolean(member.membershipNo)
 
   // Two separate downloads: browsers often block a second automatic download from one click. The server says
   // why a document can't be made (e.g. a migrated member with no certificate number yet).

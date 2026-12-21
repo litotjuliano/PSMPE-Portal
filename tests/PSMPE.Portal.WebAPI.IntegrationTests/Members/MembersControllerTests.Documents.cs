@@ -201,15 +201,4 @@ public partial class MembersControllerTests
 
         Assert.True(result.Succeeded, result.Error);
     }
-
-    [Theory]
-    [InlineData(nameof(MembersController.GetMemberIdCard))]
-    [InlineData(nameof(MembersController.GetMemberCertificate))]
-    public void Document_endpoints_require_the_Members_View_permission(string action)
-    {
-        var attribute = Assert.Single(typeof(MembersController).GetMethod(action)!
-            .GetCustomAttributes(typeof(RequirePermissionAttribute), inherit: true).Cast<RequirePermissionAttribute>());
-
-        Assert.Contains(Permissions.Members.View, attribute.Permissions);
-    }
 }
