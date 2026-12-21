@@ -14,6 +14,7 @@ export { EventRosterTable } from './pages/EventRosterTable'
 export { MyCpdTable } from './pages/MyCpdTable'
 export { RenewalPaymentCard } from './pages/profile-cards/RenewalPaymentCard'
 export { MemberFormCard, type MemberFormState } from './pages/MemberFormCard'
+export { LegacyAccountPanel } from './pages/LegacyAccountPanel'
 export { MyProfileTabsCard } from './pages/MyProfileTabsCard'
 export { NotificationsList } from './pages/NotificationsList'
 export {

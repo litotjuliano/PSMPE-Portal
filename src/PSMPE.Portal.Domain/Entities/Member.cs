@@ -66,6 +66,16 @@ public class Member : BaseEntity
     /// </summary>
     public string? MembershipNo { get; set; }
 
+    /// <summary>The number printed on the membership certificate, typed by an administrator at approval
+    /// (same manual process as MembershipNo for now - auto-numbering is a deferred change). Null for
+    /// migrated members until an admin keys it in on the edit form; the Excel migration carried none.</summary>
+    public string? CertificateNo { get; set; }
+
+    /// <summary>The date printed on the certificate ("Issued this 23rd day of November, 2026"). Entered by an
+    /// administrator at approval (defaults to today, Manila) or on the edit form for migrated members. Never
+    /// derived from ApprovedAt, so the printout cannot drift between downloads.</summary>
+    public DateOnly? CertificateIssuedOn { get; set; }
+
     /// <summary>Displayed to applicants as "RMP License No." (Registered Master Plumber) - same
     /// field/workflow as before, only the user-facing label changed; internal naming stays PRC*
     /// throughout the codebase.</summary>
@@ -158,4 +168,14 @@ public class Member : BaseEntity
     /// autosave) - drafts are invisible to admins entirely, not just unapproved.
     /// </summary>
     public DateTimeOffset? SubmittedAt { get; set; }
+
+    /// <summary>The name exactly as printed in the legacy directory, kept permanently so staff can
+    /// compare it with the split FirstName/MiddleName/LastName. Null for non-legacy members.</summary>
+    public string? LegacyFullName { get; set; }
+
+    /// <summary>Legacy membership class from the directory (Full, Associate, Affiliate, Special, Student, Member).</summary>
+    public string? LegacyMemberClass { get; set; }
+
+    /// <summary>Directory data with no structured home: other licenses, office phone, fax, name notes, deceased date.</summary>
+    public string? LegacyNotes { get; set; }
 }

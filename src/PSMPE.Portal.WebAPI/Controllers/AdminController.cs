@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using PSMPE.Portal.Application.LegacyImport;
 using PSMPE.Portal.Application.Common.Interfaces;
 using PSMPE.Portal.Application.Common.Models;
 using PSMPE.Portal.Application.Members;
@@ -51,7 +52,9 @@ public class AdminController(
         bool EmailConfirmed,
         DateTimeOffset? DataPrivacyConsentAt = null,
         string? DataPrivacyConsentVersion = null,
-        DateTimeOffset? VerificationEmailLastSentAt = null);
+        DateTimeOffset? VerificationEmailLastSentAt = null,
+        bool IsLegacyImport = false,
+        bool IsLegacyClaimed = false);
 
     public record AssignRoleRequest(string Role);
 
@@ -82,6 +85,7 @@ public class AdminController(
         string sortDir = "asc",
         string? search = null,
         [FromQuery] IReadOnlyCollection<string>? roles = null,
+        LegacyAccountFilter? legacy = null,
         CancellationToken cancellationToken = default)
     {
         page = Math.Max(page, 1);
@@ -107,6 +111,8 @@ public class AdminController(
                 u.DisplayName.ToLower().Contains(normalizedSearch)
                 || (u.Email != null && u.Email.ToLower().Contains(normalizedSearch)));
         }
+
+        query = query.WhereLegacy(legacy);
 
         if (roles is { Count: > 0 })
         {
@@ -158,7 +164,8 @@ public class AdminController(
         {
             var userRoles = await userManager.GetRolesAsync(user);
             summaries.Add(new UserSummaryDto(user.Id, user.Email ?? string.Empty, user.DisplayName, userRoles.ToList(), user.CreatedAt, user.EmailConfirmed,
-                user.DataPrivacyConsentAt, user.DataPrivacyConsentVersion, user.VerificationEmailLastSentAt));
+                user.DataPrivacyConsentAt, user.DataPrivacyConsentVersion, user.VerificationEmailLastSentAt,
+                user.IsLegacyImport, user.LegacyClaimedAt is not null));
         }
 
         return Ok(new PagedResult<UserSummaryDto>(summaries, totalCount, page, pageSize));
@@ -178,7 +185,8 @@ public class AdminController(
 
         var roles = await userManager.GetRolesAsync(user);
         return Ok(new UserSummaryDto(user.Id, user.Email ?? string.Empty, user.DisplayName, roles.ToList(), user.CreatedAt, user.EmailConfirmed,
-            user.DataPrivacyConsentAt, user.DataPrivacyConsentVersion, user.VerificationEmailLastSentAt));
+            user.DataPrivacyConsentAt, user.DataPrivacyConsentVersion, user.VerificationEmailLastSentAt,
+                user.IsLegacyImport, user.LegacyClaimedAt is not null));
     }
 
     [HttpPost("users")]
@@ -487,6 +495,11 @@ public class AdminController(
             return NotFound();
         }
 
+        if (IsUnclaimedLegacy(user))
+        {
+            return LegacyUnclaimedResult();
+        }
+
         if (user.EmailConfirmed)
         {
             return BadRequest(new
@@ -530,7 +543,7 @@ public class AdminController(
     public async Task<ActionResult<BulkResendResultDto>> ResendVerificationToAllUnverified(CancellationToken cancellationToken)
     {
         var candidates = await userManager.Users
-            .Where(u => !u.EmailConfirmed && u.Email != null)
+            .Where(u => !u.EmailConfirmed && u.Email != null && !(u.IsLegacyImport && u.LegacyClaimedAt == null))
             .OrderBy(u => u.CreatedAt)
             .ToListAsync(cancellationToken);
 
@@ -611,6 +624,11 @@ public class AdminController(
         {
             logger.LogWarning("Rejected attempt by {CallerId} to manually verify Super Admin account {TargetId}.", CurrentUserId, user.Id);
             return Forbid();
+        }
+
+        if (IsUnclaimedLegacy(user))
+        {
+            return LegacyUnclaimedResult();
         }
 
         if (user.EmailConfirmed)
@@ -708,6 +726,14 @@ public class AdminController(
     /// API, not even by itself. Used to reject Update/Delete/AssignRole/RemoveRole on any target
     /// that holds Super Admin.
     /// </summary>
+    private static bool IsUnclaimedLegacy(ApplicationUser user) => LegacyAccount.IsUnclaimed(user);
+
+    private BadRequestObjectResult LegacyUnclaimedResult() => BadRequest(new
+    {
+        message = "This is an unclaimed legacy member record. Use the legacy claim process instead.",
+        code = "LEGACY_UNCLAIMED",
+    });
+
     private Task<bool> IsSuperAdminAccountAsync(ApplicationUser target) =>
         userManager.IsInRoleAsync(target, RoleNames.SuperAdmin);
 }

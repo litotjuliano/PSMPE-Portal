@@ -19,8 +19,12 @@ WORKDIR /app
 # SkiaSharp (ReceiptGenerator) needs an actual font file + fontconfig to draw text on Linux - the
 # base aspnet image ships neither, so text would silently render blank without this. curl is for
 # the compose healthcheck (the aspnet image has no curl or wget).
+#
+# fonts-liberation: the membership ID card and certificate ask for Arial / Arial Narrow / Times New Roman,
+# which fontconfig maps to the metric-compatible Liberation Sans / Sans Narrow / Serif. Without it they fall
+# back to DejaVu and the printed layout changes.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core curl \
+    && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core fonts-liberation curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app .

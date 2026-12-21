@@ -8,6 +8,7 @@ import { useAuth } from '../auth/useAuth'
 import { Roles } from '../types/auth'
 import {
   ApproveApplicationWizard,
+  LegacyAccountPanel,
   MemberFormCard,
   type MemberFormState,
   PageBreadcrumb,
@@ -17,6 +18,8 @@ import {
 const emptyState: MemberFormState = {
   userId: '',
   membershipNo: '',
+  certificateNo: '',
+  certificateIssuedOn: '',
   firstName: '',
   middleName: '',
   lastName: '',
@@ -91,6 +94,8 @@ export function MemberFormPage() {
         setState({
           userId: member.userId,
           membershipNo: member.membershipNo ?? '',
+          certificateNo: member.certificateNo ?? '',
+          certificateIssuedOn: member.certificateIssuedOn ?? '',
           firstName: member.firstName,
           middleName: member.middleName ?? '',
           lastName: member.lastName,
@@ -225,6 +230,8 @@ export function MemberFormPage() {
     } else if (id) {
       await memberApi.updateMember(id, {
         membershipNo: state.membershipNo || null,
+        certificateNo: state.certificateNo || null,
+        certificateIssuedOn: state.certificateIssuedOn || null,
         firstName: state.firstName,
         middleName: state.middleName || null,
         lastName: state.lastName,
@@ -291,19 +298,22 @@ export function MemberFormPage() {
         {loading ? (
           <p className="text-sm text-default-500">Loading…</p>
         ) : (
-          <MemberFormCard
-            isNew={isNew}
-            memberId={id}
-            state={state}
-            onChange={handleChange}
-            onSubmit={handleSubmit}
-            users={users}
-            approvedAt={approvedAt}
-            onApprove={() => setApproveOpen(true)}
-            isInGracePeriod={isInGracePeriod}
-            completeness={completeness}
-            canEdit={canEdit}
-          />
+          <>
+            {!isNew && id && <LegacyAccountPanel key={id} memberId={id} canManage={canEdit} />}
+            <MemberFormCard
+              isNew={isNew}
+              memberId={id}
+              state={state}
+              onChange={handleChange}
+              onSubmit={handleSubmit}
+              users={users}
+              approvedAt={approvedAt}
+              onApprove={() => setApproveOpen(true)}
+              isInGracePeriod={isInGracePeriod}
+              completeness={completeness}
+              canEdit={canEdit}
+            />
+          </>
         )}
         <ApproveApplicationWizard
           member={approveOpen ? member : null}

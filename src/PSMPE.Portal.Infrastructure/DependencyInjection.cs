@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -27,6 +28,13 @@ public static class DependencyInjection
 
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<ApplicationDbContext>());
 
+        // Persist data-protection keys in the database. They sign claim, password-reset and email
+        // verification links; with the default container-local key ring every deploy (container
+        // recreation) would invalidate all outstanding links. The keys are covered by the DB backup.
+        services.AddDataProtection()
+            .SetApplicationName("PSMPE.Portal")
+            .PersistKeysToDbContext<ApplicationDbContext>();
+
         services
             .AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
             {
@@ -45,7 +53,8 @@ public static class DependencyInjection
                 options.Lockout.AllowedForNewUsers = true;
             })
             .AddEntityFrameworkStores<ApplicationDbContext>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<Identity.LegacyClaimTokenProvider>(Application.LegacyImport.LegacyAccount.ClaimTokenProvider);
 
         services
             .AddAuthentication(options =>
@@ -102,6 +111,7 @@ public static class DependencyInjection
         services.AddScoped<ILogRetentionService, LogRetentionService>();
         services.AddHostedService<LogRetentionBackgroundService>();
         services.AddScoped<IMembershipLifecycleService, MembershipLifecycleService>();
+        services.AddScoped<PSMPE.Portal.Application.LegacyImport.ILegacyImportService, LegacyImportService>();
         services.AddHostedService<MembershipLifecycleBackgroundService>();
 
         // Falls back to logging-only when no real SMTP host is configured, so local dev keeps

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { memberApi } from '../api/endpoints/memberApi'
 import { uploadApi } from '../api/endpoints/uploadApi'
 import { useAuth } from '../auth/useAuth'
@@ -416,6 +417,16 @@ export function MyProfilePage() {
   const isAdministrativeAccount = roles.some((role) => role !== Roles.Member) && !roles.includes(Roles.Member)
   const hasNoMembershipProfile = existing === null
 
+  const location = useLocation()
+  const navigate = useNavigate()
+  // Copied into local state so the banner survives clearing the history state below.
+  const [justClaimed] = useState(() => Boolean((location.state as { justClaimed?: boolean } | null)?.justClaimed))
+  useEffect(() => {
+    if ((location.state as { justClaimed?: boolean } | null)?.justClaimed) {
+      navigate(location.pathname, { replace: true, state: null })
+    }
+  }, [location.pathname, location.state, navigate])
+
   // Blank while loading, so the heading doesn't flash a name-less title and then reflow.
   const displayedName = loading ? '' : completeName(existing, user?.displayName ?? '')
 
@@ -424,6 +435,12 @@ export function MyProfilePage() {
       <PageMeta title="My Profile" />
       <main>
         <PageBreadcrumb title={displayedName ? `My Profile — ${displayedName}` : 'My Profile'} />
+        {justClaimed && (
+          <div className="mb-4 rounded border border-primary/30 bg-primary/10 p-4 text-sm text-default-700">
+            Welcome to the PSMPE Portal. Your membership record was carried over from PSMPE's old directory — please
+            review your address, chapter and RMP license details below and update anything that has changed.
+          </div>
+        )}
         {loading ? (
           <p className="text-sm text-default-500">Loading…</p>
         ) : isAdministrativeAccount && hasNoMembershipProfile ? (

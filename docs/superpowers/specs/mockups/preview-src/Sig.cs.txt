@@ -1,0 +1,19 @@
+using SkiaSharp;
+// Crop to the ink and turn white paper into transparency, so signatures sit cleanly over the watermark.
+static class Sig
+{
+    public static string Clean(string src, string dst)
+    {
+        using var b = SKBitmap.Decode(src); int minX = b.Width, minY = b.Height, maxX = 0, maxY = 0;
+        using var o = new SKBitmap(b.Width, b.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        for (int y = 0; y < b.Height; y++) for (int x = 0; x < b.Width; x++)
+        {
+            var c = b.GetPixel(x, y); int lum = Math.Min(c.Red, Math.Min(c.Green, c.Blue)); int a = Math.Clamp((235 - lum) * 255 / 235, 0, 255) * c.Alpha / 255;
+            if (a > 40) { minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minY = Math.Min(minY, y); maxY = Math.Max(maxY, y); }
+            o.SetPixel(x, y, new SKColor(0, 0, 0, (byte)a));
+        }
+        var r = new SKRectI(Math.Max(0, minX - 4), Math.Max(0, minY - 4), Math.Min(b.Width, maxX + 5), Math.Min(b.Height, maxY + 5));
+        using var crop = new SKBitmap(r.Width, r.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul); o.ExtractSubset(crop, r);
+        using var img = SKImage.FromBitmap(crop); using var d = img.Encode(SKEncodedImageFormat.Png, 100); File.WriteAllBytes(dst, d.ToArray()); return dst;
+    }
+}

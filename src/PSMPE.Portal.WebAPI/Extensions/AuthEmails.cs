@@ -26,4 +26,24 @@ public static class AuthEmails
 
         return ("Confirm your email address - PSMPE Portal", html);
     }
+
+    public static (string Subject, string Html) LegacyClaim(string displayName, string? membershipNo, string claimLink)
+    {
+        var name = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(displayName) ? "PSMPE member" : displayName.Trim());
+        var link = WebUtility.HtmlEncode(claimLink);
+        var number = string.IsNullOrWhiteSpace(membershipNo) ? "" : $" (Membership No. {WebUtility.HtmlEncode(membershipNo)})";
+
+        var html =
+            $"<p>Hi {name},</p>" +
+            $"<p>PSMPE has moved its membership records to the new PSMPE Portal. Your existing membership{number} is already on file.</p>" +
+            "<p>Click below to set your password and activate your account:</p>" +
+            $"<p><a href=\"{link}\">Activate my account</a></p>" +
+            $"<p>If the link above doesn't work, copy and paste this address into your browser:<br>{link}</p>" +
+            "<p>This link is valid for 14 days. If it expires, request a new one on the portal's \"Claim your membership\" page, " +
+            "or contact your chapter or the PSMPE office.</p>" +
+            "<p>If you are not a PSMPE member, you can ignore this message.</p>" +
+            "<p>PSMPE Portal</p>";
+
+        return ("Activate your PSMPE membership account - PSMPE Portal", html);
+    }
 }

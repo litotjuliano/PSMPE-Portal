@@ -1,7 +1,9 @@
 import { createContext, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { authApi } from '../api/endpoints/authApi'
 import { tokenStorage } from '../api/apiClient'
-import type { AuthUser, LoginRequest, RegisterRequest, RegisterResponse } from '../types/auth'
+import { legacyClaimApi } from '../api/endpoints/legacyClaimApi'
+import type { CompleteLegacyClaimRequest } from '../types/legacy'
+import type { AuthResponse, AuthUser, LoginRequest, RegisterRequest, RegisterResponse } from '../types/auth'
 
 interface AuthContextValue {
   user: AuthUser | null
@@ -16,6 +18,10 @@ interface AuthContextValue {
    * until the user signs out and back in.
    */
   updateCachedDisplayName: (displayName: string) => void
+  /** Activates a legacy record from its claim link and signs the member in. */
+  completeLegacyClaim: (request: CompleteLegacyClaimRequest) => Promise<void>
+  /** Called after a forced password change succeeds. */
+  clearMustChangePassword: () => void
   logout: () => void
 }
 
@@ -38,17 +44,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(authUser)
   }, [])
 
-  const login = useCallback(
-    async (request: LoginRequest) => {
-      const response = await authApi.login(request)
+  const persistResponse = useCallback(
+    (response: AuthResponse) =>
       persist(response.token, {
         email: response.email,
         displayName: response.displayName,
         roles: response.roles,
         permissions: response.permissions,
-      })
-    },
+        mustChangePassword: response.mustChangePassword ?? false,
+      }),
     [persist],
+  )
+
+  const login = useCallback(
+    async (request: LoginRequest) => {
+      persistResponse(await authApi.login(request))
+    },
+    [persistResponse],
   )
 
   const register = useCallback(async (request: RegisterRequest) => {
@@ -58,15 +70,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const verifyEmail = useCallback(
     async (userId: string, token: string) => {
-      const response = await authApi.verifyEmail(userId, token)
-      persist(response.token, {
-        email: response.email,
-        displayName: response.displayName,
-        roles: response.roles,
-        permissions: response.permissions,
-      })
+      persistResponse(await authApi.verifyEmail(userId, token))
     },
-    [persist],
+    [persistResponse],
   )
 
   const updateCachedDisplayName = useCallback((displayName: string) => {
@@ -81,6 +87,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  const completeLegacyClaim = useCallback(
+    async (request: CompleteLegacyClaimRequest) => persistResponse(await legacyClaimApi.complete(request)),
+    [persistResponse],
+  )
+
+  const clearMustChangePassword = useCallback(() => {
+    setUser((current) => {
+      if (current === null) return current
+      const next = { ...current, mustChangePassword: false }
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+
   const logout = useCallback(() => {
     tokenStorage.clear()
     localStorage.removeItem(USER_STORAGE_KEY)
@@ -88,8 +108,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo(
-    () => ({ user, isAuthenticated: user !== null, login, register, verifyEmail, updateCachedDisplayName, logout }),
-    [user, login, register, verifyEmail, updateCachedDisplayName, logout],
+    () => ({
+      user,
+      isAuthenticated: user !== null,
+      login,
+      register,
+      verifyEmail,
+      updateCachedDisplayName,
+      completeLegacyClaim,
+      clearMustChangePassword,
+      logout,
+    }),
+    [user, login, register, verifyEmail, updateCachedDisplayName, completeLegacyClaim, clearMustChangePassword, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

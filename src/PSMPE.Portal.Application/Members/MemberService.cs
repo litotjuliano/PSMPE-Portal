@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using PSMPE.Portal.Application.LegacyImport;
 using PSMPE.Portal.Application.Common.Caching;
 using PSMPE.Portal.Application.Common.Configuration;
 using PSMPE.Portal.Application.Common.Interfaces;
@@ -91,12 +92,13 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
         m.EmploymentStatus, m.Company, m.Position, m.BusinessAddress, m.YearsOfPractice, m.Specialization, m.Skills,
         m.MemberType,
         m.Status, m.RenewalDueDate, m.HasPortalAccess, m.NationalDuesReferenceNo, m.ApprovedAt, m.SubmittedAt,
-        ComputeIsInGracePeriod(m, gracePeriodDays), ComputeIsExpired(m, gracePeriodDays), m.CreatedAt, m.UpdatedAt);
+        ComputeIsInGracePeriod(m, gracePeriodDays), ComputeIsExpired(m, gracePeriodDays), m.CreatedAt, m.UpdatedAt,
+        m.User.IsLegacyImport, m.User.LegacyClaimedAt is not null, m.LegacyMemberClass, m.CertificateNo, m.CertificateIssuedOn);
 
     public async Task<PagedResult<MemberDto>> GetAllAsync(
         int page, int pageSize, string sortBy, string sortDir, MembershipStatus? status,
         bool? pendingApprovalOnly = null, bool? pendingPrcVerificationOnly = null, string? search = null,
-        IReadOnlyCollection<Guid>? excludeUserIds = null, CancellationToken cancellationToken = default)
+        IReadOnlyCollection<Guid>? excludeUserIds = null, LegacyAccountFilter? legacy = null, CancellationToken cancellationToken = default)
     {
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -143,6 +145,8 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
                 || (m.MembershipNo != null && m.MembershipNo.ToLower().Contains(normalizedSearch))
                 || (m.User.Email != null && m.User.Email.ToLower().Contains(normalizedSearch)));
         }
+
+        query = query.WhereLegacy(legacy);
 
         var descending = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
         query = sortBy.ToLowerInvariant() switch
@@ -284,6 +288,19 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             .AnyAsync(
                 m => m.MembershipNo != null
                     && m.MembershipNo.ToLower() == normalized
+                    && (excludeMemberId == null || m.Id != excludeMemberId),
+                cancellationToken);
+    }
+
+    /// <summary>Case-insensitive, like MembershipNoExistsAsync, and backed by the same kind of index (see the
+    /// AddMemberCertificateNo migration).</summary>
+    public Task<bool> CertificateNoExistsAsync(string certificateNo, Guid? excludeMemberId = null, CancellationToken cancellationToken = default)
+    {
+        var normalized = certificateNo.Trim().ToLowerInvariant();
+        return db.Members.AsNoTracking()
+            .AnyAsync(
+                m => m.CertificateNo != null
+                    && m.CertificateNo.ToLower() == normalized
                     && (excludeMemberId == null || m.Id != excludeMemberId),
                 cancellationToken);
     }
@@ -434,6 +451,32 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             member.MembershipNo = membershipNo;
         }
 
+        var certificateNo = request.CertificateNo?.Trim();
+        if (!string.IsNullOrEmpty(certificateNo))
+        {
+            if (certificateNo.Length > 32)
+            {
+                return Result.Failure("Certificate No. must be 32 characters or fewer.");
+            }
+
+            if (await CertificateNoExistsAsync(certificateNo, id, cancellationToken))
+            {
+                return Result.Conflict($"Certificate No. '{certificateNo}' is already in use.");
+            }
+
+            member.CertificateNo = certificateNo;
+        }
+
+        if (request.CertificateIssuedOn is { } issuedOn)
+        {
+            if (issuedOn > MembershipDocumentRules.ManilaDate(DateTimeOffset.UtcNow)!.Value)
+            {
+                return Result.Failure("Certificate issue date cannot be in the future.");
+            }
+
+            member.CertificateIssuedOn = issuedOn;
+        }
+
         member.FirstName = request.FirstName;
         member.MiddleName = request.MiddleName;
         member.LastName = request.LastName;
@@ -549,6 +592,32 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             return Result.Conflict($"Membership ID '{trimmed}' is already in use.");
         }
 
+        // Typed by the admin alongside the Membership ID. Checked before the payment is resolved so a missing
+        // or duplicate number leaves nothing changed.
+        var certificateNo = request.CertificateNo?.Trim();
+        if (string.IsNullOrEmpty(certificateNo))
+        {
+            return Result.Failure("A Certificate No. is required to approve this application.");
+        }
+
+        if (certificateNo.Length > 32)
+        {
+            return Result.Failure("Certificate No. must be 32 characters or fewer.");
+        }
+
+        if (await CertificateNoExistsAsync(certificateNo, id, cancellationToken))
+        {
+            return Result.Conflict($"Certificate No. '{certificateNo}' is already in use.");
+        }
+
+        // Defaults to today (Manila) when the admin leaves it out; checked here, with the number, so a bad date changes nothing.
+        var today = MembershipDocumentRules.ManilaDate(DateTimeOffset.UtcNow)!.Value;
+        var issuedOn = request.CertificateIssuedOn ?? today;
+        if (issuedOn > today)
+        {
+            return Result.Failure("Certificate issue date cannot be in the future.");
+        }
+
         var paymentResult = await ResolveRegistrationPaymentAsync(member, request.Payment, cancellationToken);
         if (!paymentResult.Succeeded)
         {
@@ -556,6 +625,8 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
         }
 
         member.MembershipNo = trimmed;
+        member.CertificateNo = certificateNo;
+        member.CertificateIssuedOn = issuedOn;
         member.ApprovedAt = DateTimeOffset.UtcNow;
         member.UpdatedAt = DateTimeOffset.UtcNow;
 
@@ -570,7 +641,7 @@ public class MemberService(IApplicationDbContext db, ICacheService? cache = null
             ActorUserId = decidedByUserId,
             TargetType = "Member",
             TargetId = member.Id,
-            Metadata = JsonSerializer.Serialize(new { membershipNo = trimmed }),
+            Metadata = JsonSerializer.Serialize(new { membershipNo = trimmed, certificateNo, certificateIssuedOn = issuedOn }),
         });
 
         await db.SaveChangesAsync(cancellationToken);
