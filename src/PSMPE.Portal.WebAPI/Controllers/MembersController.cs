@@ -416,14 +416,14 @@ public class MembersController(
     /// <summary>Always re-drawn from the member's current data (never served from the stored copy), so the file an
     /// admin prints is current. Not eligible or no Membership ID: 400 with a message.</summary>
     [HttpGet("{id:guid}/id-card")]
-    [RequirePermission(Permissions.Members.View)]
+    [RequirePermission(Permissions.Members.Manage, Permissions.Members.Approve)] // Approval, Admin, Super Admin - not every viewer
     public Task<IActionResult> GetMemberIdCard(Guid id, CancellationToken cancellationToken) =>
         GetDocumentAsync(id, membershipDocuments.GetIdCardAsync, cancellationToken);
 
     /// <summary>As the ID card; also needs the member's certificate number (blank for migrated members until an admin
     /// keys it in on the edit form).</summary>
     [HttpGet("{id:guid}/certificate")]
-    [RequirePermission(Permissions.Members.View)]
+    [RequirePermission(Permissions.Members.Manage, Permissions.Members.Approve)] // Approval, Admin, Super Admin - not every viewer
     public Task<IActionResult> GetMemberCertificate(Guid id, CancellationToken cancellationToken) =>
         GetDocumentAsync(id, membershipDocuments.GetCertificateAsync, cancellationToken);
 
